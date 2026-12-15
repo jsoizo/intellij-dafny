@@ -1,0 +1,21 @@
+<idea-plugin>
+    <id>io.github.jsoizo.dafny</id>
+    <name>Dafny</name>
+    <vendor>jsoizo</vendor>
+    <description><![CDATA[
+    Syntax highlighting for <a href="https://dafny.org/">Dafny</a> source files (<code>.dfy</code>).
+    ]]></description>
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Dafny"
+                  implementationClass="io.github.jsoizo.intellij.dafny.DafnyFileType"
+                  fieldName="INSTANCE"
+                  language="Dafny"
+                  extensions="dfy"/>
+        <lang.syntaxHighlighterFactory
+                language="Dafny"
+                implementationClass="io.github.jsoizo.intellij.dafny.highlighting.DafnySyntaxHighlighterFactory"/>
+        <colorSettingsPage implementation="io.github.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage"/>
+    </extensions>
+</idea-plugin>
