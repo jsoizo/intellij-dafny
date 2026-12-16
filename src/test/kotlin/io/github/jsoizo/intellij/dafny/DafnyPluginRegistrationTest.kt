@@ -1,10 +1,15 @@
 package io.github.jsoizo.intellij.dafny
 
 import com.intellij.openapi.editor.ex.EditorEx
+import com.intellij.openapi.extensions.ExtensionPointName
+import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.colors.ColorSettingsPage
+import com.intellij.platform.lsp.api.LspIntegrationProvider
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.github.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage
 import io.github.jsoizo.intellij.dafny.lexer.DafnyTokenTypes
+import io.github.jsoizo.intellij.dafny.lsp.DafnyConfigurable
+import io.github.jsoizo.intellij.dafny.lsp.DafnyLspIntegrationProvider
 
 class DafnyPluginRegistrationTest : BasePlatformTestCase() {
     fun testDfyFileIsHighlightedByTheDafnyLexer() {
@@ -16,5 +21,16 @@ class DafnyPluginRegistrationTest : BasePlatformTestCase() {
 
     fun testColorSettingsPageIsRegistered() {
         assertTrue(ColorSettingsPage.EP_NAME.extensionList.any { it is DafnyColorSettingsPage })
+    }
+
+    fun testLanguageServerIntegrationIsRegistered() {
+        val providers = ExtensionPointName<LspIntegrationProvider>("com.intellij.platform.lsp.integrationProvider").extensionList
+        assertTrue(providers.any { it is DafnyLspIntegrationProvider })
+    }
+
+    fun testSettingsPageIsUnderLanguagesAndFrameworks() {
+        val page = Configurable.PROJECT_CONFIGURABLE.getExtensions(project)
+            .single { it.instanceClass == DafnyConfigurable::class.java.name }
+        assertEquals("language", page.parentId)
     }
 }

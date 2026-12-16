@@ -14,6 +14,7 @@
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="dafny-spellchecker.xml">com.intellij.modules.spellchecker</depends>
+    <depends optional="true" config-file="dafny-lsp.xml">com.intellij.modules.lsp</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <fileType name="Dafny"

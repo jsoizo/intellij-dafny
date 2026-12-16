@@ -1,0 +1,11 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <platform.lsp.integrationProvider implementation="io.github.jsoizo.intellij.dafny.lsp.DafnyLspIntegrationProvider"/>
+        <projectConfigurable
+                parentId="language"
+                id="io.github.jsoizo.dafny.settings"
+                displayName="Dafny"
+                instance="io.github.jsoizo.intellij.dafny.lsp.DafnyConfigurable"
+                nonDefaultProject="true"/>
+    </extensions>
+</idea-plugin>
