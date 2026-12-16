@@ -7,14 +7,9 @@ import kotlin.io.path.createTempDirectory
 import kotlin.io.path.writeText
 
 class DafnyToolchainTest : BasePlatformTestCase() {
-    private lateinit var directory: Path
+    private val directory: Path by lazy { createTempDirectory("dafny-toolchain").toRealPath() }
 
     override fun runInDispatchThread(): Boolean = false
-
-    override fun setUp() {
-        super.setUp()
-        directory = createTempDirectory("dafny-toolchain").toRealPath()
-    }
 
     override fun tearDown() {
         try {

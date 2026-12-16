@@ -31,20 +31,11 @@ class DafnyLspClientIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixt
     fun testOpeningADafnyFileHighlightsTheServerErrors() {
         openFileWithUndeclaredName()
 
-        var errors = emptyList<String>()
         PlatformTestUtil.waitWithEventsDispatching(
-            { "No error highlight arrived. Clients: ${clientStates()}" },
-            {
-                // The LSP client restarts the daemon when the server registers features, which doHighlighting() rejects.
-                errors = CodeInsightTestFixtureImpl.instantiateAndRun(myFixture.file, myFixture.editor, IntArray(0), true)
-                    .filter { it.severity == HighlightSeverity.ERROR }
-                    .map { it.description }
-                errors.isNotEmpty()
-            },
+            { "No error about undeclaredName arrived. Errors: ${errorDescriptions()} Clients: ${clientStates()}" },
+            { errorDescriptions().any { "undeclaredName" in it } },
             90,
         )
-
-        assertTrue(errors.toString(), errors.any { "undeclaredName" in it })
     }
 
     fun testMissingDafnyShowsABannerUntilDafnyIsFoundAgain() {
@@ -78,19 +69,25 @@ class DafnyLspClientIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixt
     private fun waitForBanner(expected: String?) {
         val fileEditor = FileEditorManager.getInstance(project).getSelectedEditor(myFixture.file.virtualFile)!!
         val notifications = EditorNotifications.getInstance(project) as EditorNotificationsImpl
-        var shown: String? = null
+        fun shownBanner(): String? {
+            notifications.completeAsyncTasks()
+            return notifications.getNotificationPanels(fileEditor).entries
+                .firstOrNull { it.key == DafnyEditorNotificationProvider::class.java }
+                ?.let { (it.value as EditorNotificationPanel).text }
+        }
+
         PlatformTestUtil.waitWithEventsDispatching(
-            { "The editor shows the banner \"$shown\", not \"$expected\"" },
-            {
-                notifications.completeAsyncTasks()
-                shown = notifications.getNotificationPanels(fileEditor).entries
-                    .firstOrNull { it.key == DafnyEditorNotificationProvider::class.java }
-                    ?.let { (it.value as EditorNotificationPanel).text }
-                shown == expected
-            },
+            { "The editor shows the banner \"${shownBanner()}\", not \"$expected\"" },
+            { shownBanner() == expected },
             30,
         )
     }
+
+    // The LSP client restarts the daemon when the server registers features, which doHighlighting() rejects.
+    private fun errorDescriptions(): List<String> =
+        CodeInsightTestFixtureImpl.instantiateAndRun(myFixture.file, myFixture.editor, IntArray(0), true)
+            .filter { it.severity == HighlightSeverity.ERROR }
+            .map { it.description }
 
     private fun openFileWithUndeclaredName() {
         myFixture.configureByText("a.dfy", "method M() {\n  var x := undeclaredName;\n}\n")

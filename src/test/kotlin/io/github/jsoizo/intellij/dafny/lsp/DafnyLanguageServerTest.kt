@@ -45,15 +45,13 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class DafnyLanguageServerTest : BasePlatformTestCase() {
-    private lateinit var directory: Path
-    private lateinit var server: LanguageServer
+    private val directory: Path by lazy { createTempDirectory("dafny-server").toRealPath() }
     private val client = RecordingClient()
 
     override fun runInDispatchThread(): Boolean = false
 
     override fun setUp() {
         super.setUp()
-        directory = createTempDirectory("dafny-server").toRealPath()
         DafnySettings.getInstance(project).loadState(DafnySettingsState(executablePath = testDafny.toString()))
     }
 
@@ -62,12 +60,12 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
             DafnySettings.getInstance(project).loadState(DafnySettingsState())
         } finally {
             super.tearDown()
-            if (::directory.isInitialized) directory.toFile().deleteRecursively()
+            directory.toFile().deleteRecursively()
         }
     }
 
     fun testServerOffersTheFeaturesThePluginUses() {
-        val capabilities = startServer()
+        val capabilities = startServer().capabilities
         val static = mapOf<String, (ServerCapabilities) -> Boolean>(
             "textDocument/hover" to { it.hoverProvider.isOn() },
             "textDocument/definition" to { it.definitionProvider.isOn() },
@@ -87,36 +85,36 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
     }
 
     fun testResolutionErrorIsReported() {
-        startServer()
+        val server = startServer()
         val file = write("resolution.dfy", "method M() {\n  var x: int := y;\n}\n")
 
-        open(file)
+        server.open(file)
 
         val error = await("a resolution error") { diagnosticsFor(file).firstOrNull { it.severity == DiagnosticSeverity.Error } }
         assertEquals(error.toString(), 1, error.range.start.line)
     }
 
     fun testVerificationWaitsForSaveByDefault() {
-        startServer()
+        val server = startServer()
         val file = write("abs.dfy", FAILING_POSTCONDITION)
 
-        open(file)
+        server.open(file)
 
         val statuses = await("the symbol status after opening") { symbolStatusesFor(file).lastOrNull { it.isNotEmpty() } }
         assertEquals("every method is stale, so nothing is verified", listOf(STALE), statuses.distinct())
         assertNull(diagnosticsFor(file).firstOrNull { it.isFailedPostcondition() })
 
-        server.textDocumentService.didSave(DidSaveTextDocumentParams(TextDocumentIdentifier(file.uri), file.readText()))
+        server.languageServer.textDocumentService.didSave(DidSaveTextDocumentParams(TextDocumentIdentifier(file.uri), file.readText()))
 
         await("the failed postcondition after saving") { diagnosticsFor(file).firstOrNull { it.isFailedPostcondition() } }
     }
 
     fun testVerificationOnChangeStartsWhenTheFileOpens() {
         DafnySettings.getInstance(project).update { it.copy(verifyOn = DafnyVerifyOn.CHANGE) }
-        startServer()
+        val server = startServer()
         val file = write("abs.dfy", FAILING_POSTCONDITION)
 
-        open(file)
+        server.open(file)
 
         await("the failed postcondition without saving") { diagnosticsFor(file).firstOrNull { it.isFailedPostcondition() } }
     }
@@ -125,13 +123,13 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
     fun testUnsavedDfyconfigEditsChangeTheDiagnostics() {
         val config = write("dfyconfig.toml", "[options]\n")
         val source = write("shadow.dfy", "method M() {\n  var x := 1;\n  if true {\n    var x := 2;\n  }\n}\n")
-        startServer()
+        val server = startServer()
 
-        open(config)
+        server.open(config)
         await("the project summary on dfyconfig.toml") { diagnosticsFor(config).firstOrNull() }
         assertNull(diagnosticsFor(source).firstOrNull { it.isShadowingWarning() })
 
-        server.textDocumentService.didChange(
+        server.languageServer.textDocumentService.didChange(
             DidChangeTextDocumentParams(
                 VersionedTextDocumentIdentifier(config.uri, 2),
                 listOf(TextDocumentContentChangeEvent("[options]\nwarn-shadowing = true\n")),
@@ -144,7 +142,7 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
     }
 
     @Suppress("DEPRECATION") // IntelliJ also sends rootUri.
-    private fun startServer(): ServerCapabilities {
+    private fun startServer(): StartedServer {
         val descriptor = DafnyLspClientDescriptor(project)
         val process = descriptor.createCommandLine()
             .withWorkDirectory(directory.toString())
@@ -153,7 +151,7 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
             .start()
         val launcher = LSPLauncher.createClientLauncher(client, process.inputStream, process.outputStream)
         launcher.startListening()
-        server = launcher.remoteProxy
+        val server = launcher.remoteProxy
         Disposer.register(testRootDisposable, Disposable {
             try {
                 server.shutdown().get(30, TimeUnit.SECONDS)
@@ -171,14 +169,14 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
         }
         val result = server.initialize(params).get(2, TimeUnit.MINUTES)
         server.initialized(InitializedParams())
-        return result.capabilities
+        return StartedServer(server, result.capabilities)
     }
 
     private fun write(name: String, text: String): Path = directory.resolve(name).also { it.writeText(text) }
 
-    private fun open(file: Path) {
+    private fun StartedServer.open(file: Path) {
         val languageId = DafnyLspClientDescriptor(project).getLanguageId(LightVirtualFile(file.fileName.toString()))
-        server.textDocumentService.didOpen(DidOpenTextDocumentParams(TextDocumentItem(file.uri, languageId, 1, file.readText())))
+        languageServer.textDocumentService.didOpen(DidOpenTextDocumentParams(TextDocumentItem(file.uri, languageId, 1, file.readText())))
     }
 
     private fun diagnosticsFor(file: Path): List<Diagnostic> =
@@ -220,6 +218,8 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
             severity == DiagnosticSeverity.Warning && message.contains("Shadowed local-variable name: x")
     }
 }
+
+private class StartedServer(val languageServer: LanguageServer, val capabilities: ServerCapabilities)
 
 class RecordingClient : LanguageClient {
     val diagnostics = CopyOnWriteArrayList<PublishDiagnosticsParams>()
