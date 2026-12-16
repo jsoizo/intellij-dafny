@@ -18,25 +18,25 @@ class DafnyBannerTest : TestCase() {
         }
     }
 
-    fun testMissingDafnyPointsToTheSettings() {
+    fun testMissingDafnyOffersToTryAgainAndPointsToTheSettings() {
         val banner = dafnyBanner(DafnyToolchain.NotFound(listOf(dafny)), LspServerState.ShutdownUnexpectedly)
 
         assertEquals("Dafny was not found on PATH or in the usual installation directories", banner?.message)
-        assertEquals(listOf(DafnyBannerAction.OPEN_SETTINGS), banner?.actions)
+        assertEquals(listOf(DafnyBannerAction.TRY_AGAIN, DafnyBannerAction.OPEN_SETTINGS), banner?.actions)
     }
 
     fun testUnsupportedDafnyNamesTheVersion() {
         val banner = dafnyBanner(DafnyToolchain.Unsupported(dafny, DafnyVersion(3, 13, 1)), null)
 
         assertEquals("Dafny 3.13.1 at $dafny is not supported. The plugin requires Dafny 4", banner?.message)
-        assertEquals(listOf(DafnyBannerAction.OPEN_SETTINGS), banner?.actions)
+        assertEquals(listOf(DafnyBannerAction.TRY_AGAIN, DafnyBannerAction.OPEN_SETTINGS), banner?.actions)
     }
 
     fun testUnusableDafnyGivesTheReason() {
         val banner = dafnyBanner(DafnyToolchain.Unusable("/missing/dafny", "no file exists at this path"), null)
 
         assertEquals("Dafny at /missing/dafny cannot be used: no file exists at this path", banner?.message)
-        assertEquals(listOf(DafnyBannerAction.OPEN_SETTINGS), banner?.actions)
+        assertEquals(listOf(DafnyBannerAction.TRY_AGAIN, DafnyBannerAction.OPEN_SETTINGS), banner?.actions)
     }
 
     fun testCrashedServerOffersARestart() {

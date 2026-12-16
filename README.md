@@ -37,7 +37,7 @@ and extra arguments for `dafny server`. These settings belong to the project and
 To share options with your team, put them in `dfyconfig.toml`.
 
 If Dafny is missing, is not version 4, or cannot run, or if the server stops unexpectedly, a banner at the top of the editor
-says so and links to the settings.
+says so. The banner can look for Dafny again or restart the server, and it links to the settings.
 The language services widget in the status bar can also restart the server and open the settings.
 
 ## Compatibility

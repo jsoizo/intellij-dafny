@@ -13,6 +13,7 @@ import java.util.function.Function
 import javax.swing.JComponent
 
 enum class DafnyBannerAction(val text: String) {
+    TRY_AGAIN("Try Again"),
     RESTART("Restart"),
     OPEN_SETTINGS("Open Settings"),
 }
@@ -21,7 +22,8 @@ data class DafnyBanner(val message: String, val actions: List<DafnyBannerAction>
 
 fun dafnyBanner(toolchain: DafnyToolchain?, serverState: LspServerState?): DafnyBanner? = when (toolchain) {
     null -> null
-    is DafnyToolchain.Problem -> DafnyBanner(toolchain.describe(), listOf(DafnyBannerAction.OPEN_SETTINGS))
+    is DafnyToolchain.Problem ->
+        DafnyBanner(toolchain.describe(), listOf(DafnyBannerAction.TRY_AGAIN, DafnyBannerAction.OPEN_SETTINGS))
     is DafnyToolchain.Ready ->
         if (serverState == LspServerState.ShutdownUnexpectedly) {
             DafnyBanner(
@@ -47,7 +49,8 @@ class DafnyEditorNotificationProvider : EditorNotificationProvider, DumbAware {
                 banner.actions.forEach { action ->
                     createActionLabel(action.text) {
                         when (action) {
-                            DafnyBannerAction.RESTART -> DafnyToolchainService.getInstance(project).reload()
+                            DafnyBannerAction.TRY_AGAIN, DafnyBannerAction.RESTART ->
+                                DafnyToolchainService.getInstance(project).reload()
                             DafnyBannerAction.OPEN_SETTINGS ->
                                 ShowSettingsUtil.getInstance().showSettingsDialog(project, DafnyConfigurable::class.java)
                         }
