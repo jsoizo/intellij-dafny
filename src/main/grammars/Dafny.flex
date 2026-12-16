@@ -110,13 +110,13 @@ OPERATOR = "<==>" | "==>" | "<==" | "==" | "!=" | "<=" | ">=" | "&&" | "||" | "!
   "/*"                 { commentDepth = 1; commentStart = zzStartRead; commentReturnState = yystate(); yybegin(IN_BLOCK_COMMENT); }
 }
 
-<FUNCTION_NAME> "{:" {IDENT}? { yybegin(FUNCTION_ATTR); return ATTRIBUTE; }
-<TYPE_NAME> "{:" {IDENT}?     { yybegin(TYPE_ATTR); return ATTRIBUTE; }
+<FUNCTION_NAME> "{:" {IDENT}? { yybegin(FUNCTION_ATTR); return ATTRIBUTE_START; }
+<TYPE_NAME> "{:" {IDENT}?     { yybegin(TYPE_ATTR); return ATTRIBUTE_START; }
 <FUNCTION_ATTR> "}"           { yybegin(FUNCTION_NAME); return RBRACE; }
 <TYPE_ATTR> "}"               { yybegin(TYPE_NAME); return RBRACE; }
 
 <YYINITIAL> {
-  "{:" {IDENT}?        { return ATTRIBUTE; }
+  "{:" {IDENT}?        { return ATTRIBUTE_START; }
   // After an identifier, "@L" is a label reference such as old@L(x) or F@L(x).
   "@" {IDENT}          {
                          if (zzStartRead > 0 && isIdChar(zzBuffer.charAt(zzStartRead - 1))) {

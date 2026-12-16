@@ -52,6 +52,7 @@ val TOKEN_COLORS: Map<IElementType, DafnyColor> = mapOf(
     T.LINE_COMMENT to DafnyColor.LINE_COMMENT,
     T.BLOCK_COMMENT to DafnyColor.BLOCK_COMMENT,
     T.ATTRIBUTE to DafnyColor.ATTRIBUTE,
+    T.ATTRIBUTE_START to DafnyColor.ATTRIBUTE,
     T.OPERATOR to DafnyColor.OPERATOR,
     T.LPAREN to DafnyColor.PARENTHESES,
     T.RPAREN to DafnyColor.PARENTHESES,

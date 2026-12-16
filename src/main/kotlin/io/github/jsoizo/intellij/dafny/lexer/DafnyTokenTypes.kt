@@ -22,6 +22,8 @@ object DafnyTokenTypes {
     @JvmField val BLOCK_COMMENT = IElementType("BLOCK_COMMENT", DafnyLanguage)
 
     @JvmField val ATTRIBUTE = IElementType("ATTRIBUTE", DafnyLanguage)
+    // "{:name" of an attribute: separate from ATTRIBUTE so that the brace matcher pairs it with the closing RBRACE.
+    @JvmField val ATTRIBUTE_START = IElementType("ATTRIBUTE_START", DafnyLanguage)
     @JvmField val OPERATOR = IElementType("OPERATOR", DafnyLanguage)
 
     @JvmField val LPAREN = IElementType("LPAREN", DafnyLanguage)

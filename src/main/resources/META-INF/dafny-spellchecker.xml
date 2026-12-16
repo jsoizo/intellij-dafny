@@ -1,0 +1,8 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- The platform registers its default strategy for plain text only; it checks comments and skips code. -->
+        <spellchecker.support
+                language="Dafny"
+                implementationClass="com.intellij.spellchecker.tokenizer.SpellcheckingStrategy"/>
+    </extensions>
+</idea-plugin>

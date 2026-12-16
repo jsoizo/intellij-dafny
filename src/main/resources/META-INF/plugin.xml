@@ -6,6 +6,7 @@
     Syntax highlighting for <a href="https://dafny.org/">Dafny</a> source files (<code>.dfy</code>).
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
+    <depends optional="true" config-file="dafny-spellchecker.xml">com.intellij.modules.spellchecker</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <fileType name="Dafny"
@@ -17,5 +18,17 @@
                 language="Dafny"
                 implementationClass="io.github.jsoizo.intellij.dafny.highlighting.DafnySyntaxHighlighterFactory"/>
         <colorSettingsPage implementation="io.github.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage"/>
+        <lang.parserDefinition
+                language="Dafny"
+                implementationClass="io.github.jsoizo.intellij.dafny.psi.DafnyParserDefinition"/>
+        <lang.commenter
+                language="Dafny"
+                implementationClass="io.github.jsoizo.intellij.dafny.editor.DafnyCommenter"/>
+        <lang.braceMatcher
+                language="Dafny"
+                implementationClass="io.github.jsoizo.intellij.dafny.editor.DafnyBraceMatcher"/>
+        <enterHandlerDelegate
+                order="before afterUnmatchedBrace"
+                implementation="io.github.jsoizo.intellij.dafny.editor.DafnyEnterAfterUnmatchedBraceHandler"/>
     </extensions>
 </idea-plugin>

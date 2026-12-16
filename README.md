@@ -2,8 +2,16 @@
 
 An IntelliJ Platform plugin that adds syntax highlighting for [Dafny](https://dafny.org/) (`.dfy`) files.
 
-The MVP covers the file type, a JFlex lexer, the syntax highlighter, and a color settings page
-(Settings | Editor | Color Scheme | Dafny). There is no parser, commenter, brace matcher, or LSP support yet.
+The plugin covers:
+
+- the file type and a JFlex lexer
+- the syntax highlighter and a color settings page (Settings | Editor | Color Scheme | Dafny)
+- a flat PSI tree, in which every token sits directly under the file, so comments are real comments
+- Comment with Line Comment (`//`) and Comment with Block Comment (`/* */`)
+- brace matching for `()`, `[]`, `{}` and attributes such as `{:axiom}`
+- spellchecking of comments only, so keywords and identifiers are not flagged
+
+There is no grammar, formatter, or LSP support yet.
 
 ## Requirements
 
