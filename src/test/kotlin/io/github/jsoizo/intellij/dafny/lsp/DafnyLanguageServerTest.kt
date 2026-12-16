@@ -112,7 +112,7 @@ class DafnyLanguageServerTest : BasePlatformTestCase() {
     }
 
     fun testVerificationOnChangeStartsWhenTheFileOpens() {
-        DafnySettings.getInstance(project).state.verifyOn = DafnyVerifyOn.CHANGE
+        DafnySettings.getInstance(project).update { it.copy(verifyOn = DafnyVerifyOn.CHANGE) }
         startServer()
         val file = write("abs.dfy", FAILING_POSTCONDITION)
 

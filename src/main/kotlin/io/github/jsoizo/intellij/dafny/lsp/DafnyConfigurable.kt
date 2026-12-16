@@ -14,19 +14,16 @@ import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
-import com.intellij.ui.dsl.builder.toNullableProperty
 import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
-import kotlin.reflect.KMutableProperty0
 
 class DafnyConfigurable(private val project: Project) : BoundConfigurable("Dafny") {
-    private lateinit var settingsPanel: DialogPanel
+    private val settings = DafnySettings.getInstance(project)
 
-    override fun createPanel(): DialogPanel {
-        val settings = DafnySettings.getInstance(project).state
-        settingsPanel = panel {
+    private val settingsPanel: DialogPanel by lazy {
+        panel {
             row("Dafny executable:") {
                 textFieldWithBrowseButton(FileChooserDescriptorFactory.singleFile().withTitle("Dafny Executable"), project)
-                    .bindText(settings::executablePath)
+                    .bindText({ settings.state.executablePath }, { value -> settings.update { it.copy(executablePath = value) } })
                     .align(AlignX.FILL)
                     .comment("Leave empty to find Dafny on PATH.")
             }
@@ -41,25 +38,30 @@ class DafnyConfigurable(private val project: Project) : BoundConfigurable("Dafny
                             null -> ""
                         }
                     },
-                ).bindItem(settings::verifyOn.toNullableProperty())
+                ).bindItem({ settings.state.verifyOn }, { value -> value?.let { settings.update { state -> state.copy(verifyOn = it) } } })
             }
             row("Cores:") {
-                optionalNumberField(settings::cores, minimum = 1)
+                optionalNumberField({ settings.state.cores }, { value -> settings.update { it.copy(cores = value) } }, minimum = 1)
                     .comment("Leave empty to use the server default.")
             }
             row("Verification time limit:") {
-                optionalNumberField(settings::verificationTimeLimit, minimum = 0)
+                optionalNumberField(
+                    { settings.state.verificationTimeLimit },
+                    { value -> settings.update { it.copy(verificationTimeLimit = value) } },
+                    minimum = 0,
+                )
                     .comment("In seconds. 0 means no limit. Leave empty to use the server default.")
             }
             row("Extra arguments:") {
                 expandableTextField()
-                    .bindText(settings::extraArguments)
+                    .bindText({ settings.state.extraArguments }, { value -> settings.update { it.copy(extraArguments = value) } })
                     .align(AlignX.FILL)
                     .comment("Added to the end of the <code>dafny server</code> command line.")
             }
         }
-        return settingsPanel
     }
+
+    override fun createPanel(): DialogPanel = settingsPanel
 
     override fun apply() {
         settingsPanel.validateAll().firstOrNull()?.let { throw ConfigurationException(it.message) }
@@ -68,7 +70,7 @@ class DafnyConfigurable(private val project: Project) : BoundConfigurable("Dafny
     }
 }
 
-private fun Row.optionalNumberField(property: KMutableProperty0<Int?>, minimum: Int): Cell<JBTextField> {
+private fun Row.optionalNumberField(get: () -> Int?, set: (Int?) -> Unit, minimum: Int): Cell<JBTextField> {
     fun problem(text: String): String? {
         if (text.isBlank()) return null
         val number = text.trim().toIntOrNull()
@@ -76,7 +78,7 @@ private fun Row.optionalNumberField(property: KMutableProperty0<Int?>, minimum: 
     }
 
     return textField()
-        .bindText({ property.get()?.toString().orEmpty() }, { property.set(it.trim().toIntOrNull()) })
+        .bindText({ get()?.toString().orEmpty() }, { set(it.trim().toIntOrNull()) })
         .columns(COLUMNS_SHORT)
         .validationOnInput { field -> problem(field.text)?.let { error(it) } }
         .validationOnApply { field -> problem(field.text)?.let { error(it) } }

@@ -1,6 +1,6 @@
 package io.github.jsoizo.intellij.dafny.lsp
 
-import com.intellij.openapi.components.PersistentStateComponent
+import com.intellij.openapi.components.SerializablePersistentStateComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
@@ -8,6 +8,7 @@ import com.intellij.openapi.components.StoragePathMacros
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.util.execution.ParametersListUtil
+import com.intellij.util.xmlb.annotations.Property
 
 enum class DafnyVerifyOn(val argument: String) {
     CHANGE("Change"),
@@ -16,22 +17,18 @@ enum class DafnyVerifyOn(val argument: String) {
 }
 
 data class DafnySettingsState(
-    var executablePath: String = "",
-    var verifyOn: DafnyVerifyOn = DafnyVerifyOn.SAVE,
-    var cores: Int? = null,
-    var verificationTimeLimit: Int? = null,
-    var extraArguments: String = "",
+    @Property val executablePath: String = "",
+    @Property val verifyOn: DafnyVerifyOn = DafnyVerifyOn.SAVE,
+    @Property val cores: Int? = null,
+    @Property val verificationTimeLimit: Int? = null,
+    @Property val extraArguments: String = "",
 )
 
 @Service(Service.Level.PROJECT)
 @State(name = "DafnySettings", storages = [Storage(StoragePathMacros.WORKSPACE_FILE)])
-class DafnySettings : PersistentStateComponent<DafnySettingsState> {
-    private var current = DafnySettingsState()
-
-    override fun getState(): DafnySettingsState = current
-
-    override fun loadState(state: DafnySettingsState) {
-        current = state
+class DafnySettings : SerializablePersistentStateComponent<DafnySettingsState>(DafnySettingsState()) {
+    fun update(change: (DafnySettingsState) -> DafnySettingsState) {
+        updateState(change)
     }
 
     companion object {
