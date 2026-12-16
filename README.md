@@ -1,51 +1,93 @@
-# intellij-dafny
+# Dafny plugin for the IntelliJ Platform
 
-An IntelliJ Platform plugin that adds syntax highlighting for [Dafny](https://dafny.org/) (`.dfy`) files.
+This plugin adds editor support for [Dafny](https://dafny.org/) source files (`.dfy`).
+It is at an early stage and covers syntax highlighting and basic editing only.
 
-The plugin covers:
+## Features
 
-- the file type and a JFlex lexer
-- the syntax highlighter and a color settings page (Settings | Editor | Color Scheme | Dafny)
-- a flat PSI tree, in which every token sits directly under the file, so comments are real comments
-- Comment with Line Comment (`//`) and Comment with Block Comment (`/* */`)
-- brace matching for `()`, `[]`, `{}` and attributes such as `{:axiom}`
-- spellchecking of comments only, so keywords and identifiers are not flagged
+- Syntax highlighting for keywords, constants such as `true` and `null`, numbers, strings, characters, comments,
+  and attributes.
+  Specification keywords such as `requires` and `ensures` use the keyword color by default.
+  A nested block comment is colored as one comment, and a verbatim string (`@"..."`) can span several lines.
+- Names after `method`, `function`, `lemma`, `predicate`, and similar keywords use the IDE's function declaration color.
+- Built-in types, operators, names after `class`, `datatype`, and similar keywords, types after `extends`,
+  and names followed by `(` have their own color settings.
+  Most color schemes show them as plain text. Darcula colors built-in types and types after `extends`.
+  To change these colors, open **Settings | Editor | Color Scheme | Dafny**.
+- **Comment with Line Comment** (`//`) and **Comment with Block Comment** (`/* */`).
+- Brace matching and automatic closing for `()`, `[]`, `{}`, and attributes such as `{:axiom}`.
+- Spellchecking in comments only. Strings, keywords, and identifiers are not checked.
 
-There is no grammar, formatter, or LSP support yet.
+The plugin does not support verification, error reporting, code completion, navigation, or formatting yet.
 
-## Requirements
+## Compatibility
 
-- JDK 21 to run Gradle
+The plugin requires an IntelliJ-based IDE, version 2025.3 (build 253) or later.
+It is tested only in IntelliJ IDEA.
+It depends only on the IntelliJ Platform, so other IntelliJ-based IDEs should also work.
 
-The plugin supports IntelliJ Platform 2025.3 (build 253) and later. It is compiled and tested against
-IntelliJ IDEA 2025.3, which Gradle downloads on the first build.
+## Installation
 
-`runIdeLocal` and the local-IDE check of `verifyPlugin` use a local IntelliJ IDEA installation when it exists. The default path is
-`/Applications/IntelliJ IDEA.app`; override it with `-PlocalIdePath=/path/to/IDE` or in `~/.gradle/gradle.properties`.
+The plugin is not on JetBrains Marketplace yet. To install it, build the plugin ZIP and install it from disk.
 
-## Build and run
+1. Clone this repository, and then run `./gradlew buildPlugin` with JDK 21.
+   The ZIP is `build/distributions/intellij-dafny-<version>.zip`.
+2. In the IDE, open **Settings | Plugins**.
+3. Click the gear icon, and then click **Install Plugin from Disk**.
+4. Select the ZIP file.
+
+## Issues
+
+Report bugs and feature requests in [GitHub Issues](https://github.com/jsoizo/intellij-dafny/issues).
+
+## Development
+
+You need JDK 21 to run Gradle.
+Gradle downloads IntelliJ IDEA 2025.3 on the first build and compiles and tests the plugin against it.
+
+### Build and run
 
 ```sh
 ./gradlew test            # lexer and editor tests
 ./gradlew buildPlugin     # plugin ZIP in build/distributions/
-./gradlew verifyPlugin    # IntelliJ Plugin Verifier against 2025.3 and the local IDE
+./gradlew verifyPlugin    # Plugin Verifier against 2025.3 and the local IDE
 ./gradlew runIde          # sandbox IntelliJ IDEA 2025.3 with the plugin installed
-./gradlew runIdeLocal     # the same, with the local IDE
+./gradlew runIdeLocal     # sandbox of the local IDE (only if Gradle finds one)
 ```
 
-In the sandbox IDE, open `src/test/testData/lexer/Sample.dfy` to check the highlighting by eye.
+To check the highlighting by eye, open `src/test/testData/lexer/Sample.dfy` in the sandbox IDE.
 
-The lexer is generated from `src/main/grammars/Dafny.flex` by the `generateLexer` task,
-which runs automatically before compilation. Its token definitions follow
-[`Dafny.atg`](https://github.com/dafny-lang/dafny/blob/master/Source/DafnyCore/Dafny.atg).
+The sandbox IDE cannot reload this plugin, and a second `runIde` hands its work to the sandbox IDE that is already running.
+Close the sandbox IDE before you run `runIde` again.
 
-## Dependency versions
+`runIdeLocal` exists only when Gradle finds a local IntelliJ IDEA installation.
+Without one, `verifyPlugin` checks only against 2025.3.
+The default path is `/Applications/IntelliJ IDEA.app`.
+To use another path, pass `-PlocalIdePath=/path/to/IDE` or set `localIdePath` in `~/.gradle/gradle.properties`.
 
-Versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml), and Gradle dependency locking pins
-every resolved version in the `*.lockfile` files. After changing a version, update the lock state and commit it:
+### Lexer and parser
+
+The `generateLexer` task generates the lexer from `src/main/grammars/Dafny.flex` before compilation.
+The token definitions follow [`Dafny.atg`](https://github.com/dafny-lang/dafny/blob/master/Source/DafnyCore/Dafny.atg).
+
+After each edit, the editor re-lexes the file from at least two tokens before the edited token.
+So a token's type can depend only on the lexer state and on the next two tokens.
+`DafnyIncrementalHighlightingTest` edits code one character at a time and checks that the editor's tokens match a full lex.
+
+The parser is flat. Every token sits directly under the file.
+The parser exists so that comments become PSI comments, which the spellchecker needs.
+
+### Dependency versions
+
+Versions are in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
+Gradle dependency locking pins resolved versions in the `*.lockfile` files.
+Configurations that resolve the local IDE are not locked, because the local IDE differs on each machine.
+After you change a version, update the lock state and commit the lock files:
 
 ```sh
 ./gradlew dependencies buildEnvironment --write-locks
 ```
 
-Configurations that resolve the local IDE are not locked, because the local IDE differs per machine.
+## License
+
+[MIT](LICENSE)

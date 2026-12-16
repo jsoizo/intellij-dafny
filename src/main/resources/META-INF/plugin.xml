@@ -3,7 +3,14 @@
     <name>Dafny</name>
     <vendor>jsoizo</vendor>
     <description><![CDATA[
-    Syntax highlighting for <a href="https://dafny.org/">Dafny</a> source files (<code>.dfy</code>).
+    <p>Adds editor support for <a href="https://dafny.org/">Dafny</a> source files (<code>.dfy</code>) to IntelliJ-based IDEs:</p>
+    <ul>
+      <li>Syntax highlighting with a color settings page</li>
+      <li>Comment with Line Comment and Comment with Block Comment</li>
+      <li>Brace matching and automatic closing</li>
+      <li>Spellchecking in comments</li>
+    </ul>
+    <p>The plugin is at an early stage. Verification, error reporting, code completion, navigation, and formatting are not supported yet.</p>
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="dafny-spellchecker.xml">com.intellij.modules.spellchecker</depends>
