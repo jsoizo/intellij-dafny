@@ -1,5 +1,5 @@
 <idea-plugin>
-    <id>io.github.jsoizo.dafny</id>
+    <id>com.jsoizo.dafny</id>
     <name>Dafny</name>
     <vendor>jsoizo</vendor>
     <description><![CDATA[
@@ -27,27 +27,27 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <fileType name="Dafny"
-                  implementationClass="io.github.jsoizo.intellij.dafny.DafnyFileType"
+                  implementationClass="com.jsoizo.intellij.dafny.DafnyFileType"
                   fieldName="INSTANCE"
                   language="Dafny"
                   extensions="dfy"/>
         <lang.syntaxHighlighterFactory
                 language="Dafny"
-                implementationClass="io.github.jsoizo.intellij.dafny.highlighting.DafnySyntaxHighlighterFactory"/>
-        <colorSettingsPage implementation="io.github.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage"/>
+                implementationClass="com.jsoizo.intellij.dafny.highlighting.DafnySyntaxHighlighterFactory"/>
+        <colorSettingsPage implementation="com.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage"/>
         <additionalTextAttributes scheme="Default" file="colorSchemes/DafnyGhostCode.xml"/>
         <additionalTextAttributes scheme="Darcula" file="colorSchemes/DafnyGhostCode.xml"/>
         <lang.parserDefinition
                 language="Dafny"
-                implementationClass="io.github.jsoizo.intellij.dafny.psi.DafnyParserDefinition"/>
+                implementationClass="com.jsoizo.intellij.dafny.psi.DafnyParserDefinition"/>
         <lang.commenter
                 language="Dafny"
-                implementationClass="io.github.jsoizo.intellij.dafny.editor.DafnyCommenter"/>
+                implementationClass="com.jsoizo.intellij.dafny.editor.DafnyCommenter"/>
         <lang.braceMatcher
                 language="Dafny"
-                implementationClass="io.github.jsoizo.intellij.dafny.editor.DafnyBraceMatcher"/>
+                implementationClass="com.jsoizo.intellij.dafny.editor.DafnyBraceMatcher"/>
         <enterHandlerDelegate
                 order="before afterUnmatchedBrace"
-                implementation="io.github.jsoizo.intellij.dafny.editor.DafnyEnterAfterUnmatchedBraceHandler"/>
+                implementation="com.jsoizo.intellij.dafny.editor.DafnyEnterAfterUnmatchedBraceHandler"/>
     </extensions>
 </idea-plugin>

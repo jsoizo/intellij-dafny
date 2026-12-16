@@ -1,10 +1,10 @@
-package io.github.jsoizo.intellij.dafny.lexer;
+package com.jsoizo.intellij.dafny.lexer;
 
 import com.intellij.lexer.FlexLexer;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.TokenType;
 
-import static io.github.jsoizo.intellij.dafny.lexer.DafnyTokenTypes.*;
+import static com.jsoizo.intellij.dafny.lexer.DafnyTokenTypes.*;
 
 // Token definitions follow dafny-lang/dafny Source/DafnyCore/Dafny.atg (CHARACTERS / TOKENS / COMMENTS).
 
