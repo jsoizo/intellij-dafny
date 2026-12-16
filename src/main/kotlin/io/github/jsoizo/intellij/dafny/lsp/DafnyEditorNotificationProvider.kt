@@ -12,15 +12,15 @@ import com.intellij.ui.EditorNotificationProvider
 import java.util.function.Function
 import javax.swing.JComponent
 
-enum class DafnyBannerAction(val text: String) {
+internal enum class DafnyBannerAction(val text: String) {
     TRY_AGAIN("Try Again"),
     RESTART("Restart"),
     OPEN_SETTINGS("Open Settings"),
 }
 
-data class DafnyBanner(val message: String, val actions: List<DafnyBannerAction>)
+internal data class DafnyBanner(val message: String, val actions: List<DafnyBannerAction>)
 
-fun dafnyBanner(toolchain: DafnyToolchain?, serverState: LspServerState?): DafnyBanner? = when (toolchain) {
+internal fun dafnyBanner(toolchain: DafnyToolchain?, serverState: LspServerState?): DafnyBanner? = when (toolchain) {
     null -> null
     is DafnyToolchain.Problem ->
         DafnyBanner(toolchain.describe(), listOf(DafnyBannerAction.TRY_AGAIN, DafnyBannerAction.OPEN_SETTINGS))
@@ -35,7 +35,7 @@ fun dafnyBanner(toolchain: DafnyToolchain?, serverState: LspServerState?): Dafny
         }
 }
 
-class DafnyEditorNotificationProvider : EditorNotificationProvider, DumbAware {
+internal class DafnyEditorNotificationProvider : EditorNotificationProvider, DumbAware {
     override fun collectNotificationData(project: Project, file: VirtualFile): Function<in FileEditor, out JComponent?>? {
         if (!isDafnyServerFile(file)) return null
         val serverState = LspClientManager.getInstance(project)

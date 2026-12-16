@@ -7,11 +7,11 @@ import com.intellij.execution.util.ExecUtil
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import java.nio.file.Path
 
-data class DafnyVersion(val major: Int, val minor: Int, val patch: Int) {
+internal data class DafnyVersion(val major: Int, val minor: Int, val patch: Int) {
     override fun toString(): String = "$major.$minor.$patch"
 }
 
-sealed interface DafnyToolchain {
+internal sealed interface DafnyToolchain {
     data class Ready(val executable: Path, val version: DafnyVersion) : DafnyToolchain
 
     sealed interface Problem : DafnyToolchain {
@@ -32,7 +32,7 @@ sealed interface DafnyToolchain {
 private val VERSION = Regex("""^(\d+)\.(\d+)\.(\d+)""")
 
 @RequiresBackgroundThread
-fun resolveDafnyToolchain(executablePath: String): DafnyToolchain {
+internal fun resolveDafnyToolchain(executablePath: String): DafnyToolchain {
     val executable = findDafny(executablePath) ?: return DafnyToolchain.NotFound
     val version = readVersion(executable)
     return when {

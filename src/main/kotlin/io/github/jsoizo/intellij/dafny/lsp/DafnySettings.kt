@@ -10,13 +10,13 @@ import com.intellij.openapi.project.Project
 import com.intellij.util.execution.ParametersListUtil
 import com.intellij.util.xmlb.annotations.Property
 
-enum class DafnyVerifyOn(val argument: String) {
+internal enum class DafnyVerifyOn(val argument: String) {
     CHANGE("Change"),
     SAVE("Save"),
     NEVER("Never"),
 }
 
-data class DafnySettingsState(
+internal data class DafnySettingsState(
     @Property val executablePath: String = "",
     @Property val verifyOn: DafnyVerifyOn = DafnyVerifyOn.SAVE,
     @Property val cores: Int? = null,
@@ -26,7 +26,7 @@ data class DafnySettingsState(
 
 @Service(Service.Level.PROJECT)
 @State(name = "DafnySettings", storages = [Storage(StoragePathMacros.WORKSPACE_FILE)])
-class DafnySettings : SerializablePersistentStateComponent<DafnySettingsState>(DafnySettingsState()) {
+internal class DafnySettings : SerializablePersistentStateComponent<DafnySettingsState>(DafnySettingsState()) {
     fun update(change: (DafnySettingsState) -> DafnySettingsState) {
         updateState(change)
     }
@@ -36,7 +36,7 @@ class DafnySettings : SerializablePersistentStateComponent<DafnySettingsState>(D
     }
 }
 
-fun serverArguments(settings: DafnySettingsState): List<String> =
+internal fun serverArguments(settings: DafnySettingsState): List<String> =
     listOf("server", "--verify-on", settings.verifyOn.argument) +
         settings.cores?.let { listOf("--cores", it.toString()) }.orEmpty() +
         settings.verificationTimeLimit?.let { listOf("--verification-time-limit", it.toString()) }.orEmpty() +

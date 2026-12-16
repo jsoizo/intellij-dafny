@@ -8,7 +8,7 @@ import com.intellij.ui.EditorNotifications
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 
 @Service(Service.Level.PROJECT)
-class DafnyToolchainService(private val project: Project) {
+internal class DafnyToolchainService(private val project: Project) {
     @Volatile
     var current: DafnyToolchain? = null
         private set

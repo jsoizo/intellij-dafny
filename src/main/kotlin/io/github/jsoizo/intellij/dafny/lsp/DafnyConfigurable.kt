@@ -16,7 +16,7 @@ import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 
-class DafnyConfigurable(private val project: Project) : BoundConfigurable("Dafny") {
+internal class DafnyConfigurable(private val project: Project) : BoundConfigurable("Dafny") {
     private val settings = DafnySettings.getInstance(project)
 
     private val settingsPanel: DialogPanel by lazy {

@@ -18,7 +18,7 @@ import com.intellij.ui.EditorNotifications
 import io.github.jsoizo.intellij.dafny.DafnyFileType
 import org.eclipse.lsp4j.InitializeResult
 
-class DafnyLspIntegrationProvider : LspIntegrationProvider {
+internal class DafnyLspIntegrationProvider : LspIntegrationProvider {
     override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspIntegrationProvider.LspClientStarter) {
         if (isDafnyServerFile(file)) clientStarter.ensureClientStarted(DafnyLspClientDescriptor(project))
     }
@@ -27,7 +27,7 @@ class DafnyLspIntegrationProvider : LspIntegrationProvider {
         LspClientWidgetItem(lspClient, currentFile, DafnyFileType.icon, DafnyConfigurable::class.java)
 }
 
-class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "Dafny") {
+internal class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "Dafny") {
     override fun isSupportedFile(file: VirtualFile): Boolean = isDafnyServerFile(file)
 
     override fun getLanguageId(file: VirtualFile): String =
@@ -63,6 +63,6 @@ private object CompletionForDafnySourcesOnly : LspCustomization() {
     }
 }
 
-fun isDafnyFile(file: VirtualFile): Boolean = FileTypeRegistry.getInstance().isFileOfType(file, DafnyFileType)
+internal fun isDafnyFile(file: VirtualFile): Boolean = FileTypeRegistry.getInstance().isFileOfType(file, DafnyFileType)
 
-fun isDafnyServerFile(file: VirtualFile): Boolean = isDafnyFile(file) || file.name == "dfyconfig.toml"
+internal fun isDafnyServerFile(file: VirtualFile): Boolean = isDafnyFile(file) || file.name == "dfyconfig.toml"
