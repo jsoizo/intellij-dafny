@@ -23,11 +23,11 @@ import org.eclipse.lsp4j.Position
 import javax.swing.Icon
 
 internal enum class DafnyVerificationStatus(private val code: Int, val icon: Icon, val tooltip: String) {
-    STALE(0, AllIcons.RunConfigurations.TestNotRan, "Not verified since the last change"),
+    STALE(0, AllIcons.RunConfigurations.TestState.Run, "Not verified since the last change"),
     QUEUED(1, AllIcons.RunConfigurations.TestPaused, "Waiting to be verified"),
     RUNNING(2, AnimatedIcon.Default.INSTANCE, "Verifying"),
-    ERROR(4, AllIcons.RunConfigurations.TestFailed, "Verification failed"),
-    CORRECT(5, AllIcons.RunConfigurations.TestPassed, "Verified"),
+    ERROR(4, AllIcons.RunConfigurations.TestState.Red2, "Verification failed"),
+    CORRECT(5, AllIcons.RunConfigurations.TestState.Green2, "Verified"),
     ;
 
     companion object {

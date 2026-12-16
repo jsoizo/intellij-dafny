@@ -18,8 +18,8 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
 
         assertEquals(
             mapOf(
-                0 to (AllIcons.RunConfigurations.TestFailed to "Verification failed"),
-                6 to (AllIcons.RunConfigurations.TestPassed to "Verified"),
+                0 to (AllIcons.RunConfigurations.TestState.Red2 to "Verification failed"),
+                6 to (AllIcons.RunConfigurations.TestState.Green2 to "Verified"),
             ),
             gutterMarks().mapValues { (_, mark) -> mark.icon to mark.tooltipText },
         )
