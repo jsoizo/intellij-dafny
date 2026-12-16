@@ -37,13 +37,13 @@ enum class DafnyVerificationStatus(private val code: Int, val icon: Icon, val to
 
 data class DafnyVerifiable(val nameStart: Position, val status: DafnyVerificationStatus)
 
-data class DafnySymbolStatus(val uri: String, val version: Int?, val verifiables: List<DafnyVerifiable>)
+data class DafnySymbolStatus(val uri: String, val verifiables: List<DafnyVerifiable>)
 
 @Service(Service.Level.PROJECT)
 class DafnyVerificationStatusService(private val project: Project) : Disposable {
     private val descriptor = DafnyLspClientDescriptor(project)
 
-    // Dafny sends a status only when it changes, so the last one stays valid until the server replaces it or stops.
+    // Dafny sends a status only when it changes, so every status is kept in arrival order, even one older than the document.
     private val statuses = mutableMapOf<String, DafnySymbolStatus>()
 
     init {
@@ -57,11 +57,9 @@ class DafnyVerificationStatusService(private val project: Project) : Disposable 
     }
 
     @RequiresEdt
-    fun show(status: DafnySymbolStatus, documentVersion: (Document) -> Int?) {
-        val documents = openDocuments(project, descriptor, status.uri)
-        if (documents.any { isOlderThan(status.version, it, documentVersion) }) return
+    fun show(status: DafnySymbolStatus) {
         statuses[status.uri] = status
-        documents.forEach { draw(it, status) }
+        openDocuments(project, descriptor, status.uri).forEach { draw(it, status) }
     }
 
     private fun draw(document: Document, status: DafnySymbolStatus?) {
@@ -115,11 +113,6 @@ fun openDocuments(project: Project, descriptor: DafnyLspClientDescriptor, uri: S
     FileEditorManager.getInstance(project).openFiles
         .filter { descriptor.getFileUri(it) == uri }
         .mapNotNull { FileDocumentManager.getInstance().getCachedDocument(it) }
-
-fun isOlderThan(version: Int?, document: Document, documentVersion: (Document) -> Int?): Boolean {
-    val current = documentVersion(document) ?: return false
-    return version != null && version < current
-}
 
 fun MarkupModel.removeHighlighters(predicate: (RangeHighlighter) -> Boolean) {
     allHighlighters.filter(predicate).forEach(::removeHighlighter)

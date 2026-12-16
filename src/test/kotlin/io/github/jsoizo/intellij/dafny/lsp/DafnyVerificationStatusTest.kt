@@ -14,7 +14,7 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
     fun testEachMethodGetsTheIconAndTooltipOfItsStatusOnItsNameLine() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
 
-        service.show(status(version = null, ABS to DafnyVerificationStatus.ERROR, GOOD to DafnyVerificationStatus.CORRECT)) { 1 }
+        service.show(status(ABS to DafnyVerificationStatus.ERROR, GOOD to DafnyVerificationStatus.CORRECT))
 
         assertEquals(
             mapOf(
@@ -34,18 +34,22 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
 
     fun testANewerStatusReplacesTheIcons() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.show(status(version = 3, ABS to DafnyVerificationStatus.QUEUED, GOOD to DafnyVerificationStatus.QUEUED)) { 3 }
+        service.show(status(ABS to DafnyVerificationStatus.QUEUED, GOOD to DafnyVerificationStatus.QUEUED))
 
-        service.show(status(version = 3, ABS to DafnyVerificationStatus.RUNNING)) { 3 }
+        service.show(status(ABS to DafnyVerificationStatus.RUNNING))
 
         assertEquals(mapOf(0 to DafnyVerificationStatus.RUNNING.icon), gutterMarks().mapValues { it.value.icon })
     }
 
-    fun testAStatusForAnOlderDocumentVersionIsDropped() {
+    fun testAStatusThatArrivesAfterAnEditStillReplacesTheOldOne() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.show(status(version = 5, ABS to DafnyVerificationStatus.STALE)) { 5 }
+        service.show(status(ABS to DafnyVerificationStatus.ERROR))
+        WriteCommandAction.runWriteCommandAction(project) {
+            val document = myFixture.editor.document
+            document.insertString(document.text.indexOf("y := x;"), "// edited\n  ")
+        }
 
-        service.show(status(version = 4, ABS to DafnyVerificationStatus.CORRECT)) { 5 }
+        service.show(status(ABS to DafnyVerificationStatus.STALE))
 
         assertEquals(mapOf(0 to DafnyVerificationStatus.STALE.icon), gutterMarks().mapValues { it.value.icon })
         assertEquals(listOf(DafnyVerificationStatus.STALE), service.verifiables(myFixture.file.virtualFile).map { it.status })
@@ -53,7 +57,7 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
 
     fun testEditingTheFileKeepsTheIconsAndTheStatus() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
+        service.show(status(ABS to DafnyVerificationStatus.CORRECT))
 
         WriteCommandAction.runWriteCommandAction(project) {
             val document = myFixture.editor.document
@@ -68,7 +72,7 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
-        service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
+        service.show(status(ABS to DafnyVerificationStatus.CORRECT))
 
         FileEditorManager.getInstance(project).closeFile(file)
         myFixture.openFileInEditor(file)
@@ -81,7 +85,7 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
 
     fun testStoppingTheServerRemovesTheIcons() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
+        service.show(status(ABS to DafnyVerificationStatus.CORRECT))
 
         DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
@@ -90,9 +94,8 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         assertEmpty(service.verifiables(myFixture.file.virtualFile))
     }
 
-    private fun status(version: Int?, vararg verifiables: Pair<Position, DafnyVerificationStatus>) = DafnySymbolStatus(
+    private fun status(vararg verifiables: Pair<Position, DafnyVerificationStatus>) = DafnySymbolStatus(
         DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile),
-        version,
         verifiables.map { (start, status) -> DafnyVerifiable(start, status) },
     )
 

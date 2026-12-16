@@ -52,6 +52,20 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         assertEmpty(ghostTexts())
     }
 
+    fun testReopeningAfterTheServerStopsShowsNoGhostColor() {
+        myFixture.configureByText("a.dfy", GHOST_METHOD)
+        val file = myFixture.file.virtualFile
+        val document = myFixture.editor.document
+        highlighter.show(ghosts(GHOST_VAR))
+        DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        FileEditorManager.getInstance(project).closeFile(file)
+        myFixture.openFileInEditor(file)
+
+        assertEmpty(ghostTexts(document))
+    }
+
     fun testTheColorSettingsPageShowsTheGhostCodeColor() {
         val page = DafnyColorSettingsPage()
 

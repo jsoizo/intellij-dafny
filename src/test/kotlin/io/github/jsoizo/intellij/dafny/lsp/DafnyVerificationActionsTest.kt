@@ -60,7 +60,7 @@ class DafnyVerificationActionsTest : BasePlatformTestCase() {
     private fun showStatus(lineOffset: Int = 0) {
         val uri = DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile)
         val verifiables = listOf(ABS, GOOD).map { DafnyVerifiable(Position(it.line + lineOffset, it.character), DafnyVerificationStatus.STALE) }
-        DafnyVerificationStatusService.getInstance(project).show(DafnySymbolStatus(uri, null, verifiables)) { null }
+        DafnyVerificationStatusService.getInstance(project).show(DafnySymbolStatus(uri, verifiables))
     }
 
     private companion object {
