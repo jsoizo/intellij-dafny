@@ -7,7 +7,9 @@ module {:options "--function-syntax:4"} Sample refines Base {
 
   datatype Option<T> = None | Some(value: T)
 
-  class Counter {
+  trait Named {}
+
+  class Counter extends Named, Base.Shape /* bases */ {
     var count: nat
     ghost var history: seq<int>
 
@@ -40,6 +42,12 @@ module {:options "--function-syntax:4"} Sample refines Base {
     reads {}
   {
     if a? then x' else _tmp
+  }
+
+  method Loops(n: nat)
+  {
+    for i := 0 to n { print Primes (i, true, 0); }
+    for i := n downto 0 { print i; }
   }
 
   lemma Literals(m: array2?<real>, b: bv8, c: bv0, bv02: int, array1: int)

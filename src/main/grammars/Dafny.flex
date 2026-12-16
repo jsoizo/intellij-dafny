@@ -13,13 +13,23 @@ import static io.github.jsoizo.intellij.dafny.lexer.DafnyTokenTypes.*;
 %{
   private int commentDepth;
   private int commentStart;
+  private int commentReturnState;
 
   private static boolean isIdChar(char c) {
     return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '\'' || c == '?';
   }
 
+  private boolean isFollowedByParen() {
+    for (int i = zzMarkedPos; i < zzEndRead; i++) {
+      char c = zzBuffer.charAt(i);
+      if (c == '(') return true;
+      if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\f') return false;
+    }
+    return false;
+  }
+
   private IElementType endBlockComment() {
-    yybegin(YYINITIAL);
+    yybegin(commentReturnState);
     zzStartRead = commentStart;
     return BLOCK_COMMENT;
   }
@@ -33,6 +43,12 @@ import static io.github.jsoizo.intellij.dafny.lexer.DafnyTokenTypes.*;
 %type IElementType
 
 %xstate IN_BLOCK_COMMENT
+// A declaration keyword was read: the next identifier, past whitespace, comments and attributes, is the declared name.
+%xstate FUNCTION_NAME, TYPE_NAME, EXTENDS_LIST
+// An attribute such as {:opaque} between a declaration keyword and the name. A nested "{...}" inside it ends it early.
+%xstate FUNCTION_ATTR, TYPE_ATTR
+// "@" of a label reference such as old@L(x): the label is not a function call.
+%xstate LABEL_NAME
 
 WHITE_SPACE = [ \t\r\n\f]+
 
@@ -58,15 +74,19 @@ VERBATIM_STRING = @\" ( [^\"] | \"\" )* \"?
 ARRAY_TYPE = "array" ( 1 [0-9] [0-9]* | [2-9] [0-9]* )? \??
 BV_TYPE = "bv" ( 0 | [1-9] [0-9]* )
 
-// Dafny.atg's Ident also accepts least, greatest, older, opaque, hide, reveal, fp32 and fp64; they stay keywords/types
-// here because they are mostly used as such. Only "field" and "locals", common variable names, are left out.
+FUNCTION_KEYWORD = "method" | "function" | "lemma" | "predicate" | "constructor" | "iterator" | "colemma" | "copredicate"
+TYPE_KEYWORD = "class" | "trait" | "datatype" | "codatatype" | "type" | "newtype"
+
+// Dafny.atg's Ident also accepts least, greatest, older, opaque, hide, reveal, fp32, fp64 and the for-loop directions
+// "to" and "downto"; they stay keywords/types here because they are mostly used as such.
+// Only "field" and "locals", common variable names, are left out.
 KEYWORD = "abstract" | "as" | "break" | "by" | "case" | "class" | "codatatype" | "colemma" | "const"
-  | "constructor" | "continue" | "copredicate" | "datatype" | "else" | "exists" | "export" | "extends"
+  | "constructor" | "continue" | "copredicate" | "datatype" | "downto" | "else" | "exists" | "export" | "extends"
   | "for" | "forall" | "function" | "ghost" | "greatest" | "if" | "import" | "in" | "include"
   | "inductive" | "is" | "iterator" | "label" | "least" | "lemma" | "match" | "method"
   | "modify" | "module" | "nameonly" | "new" | "newtype" | "older" | "opaque" | "opened" | "predicate"
   | "print" | "provides" | "refines" | "replaceable" | "replaces" | "return" | "returns" | "reveals"
-  | "static" | "then" | "trait" | "twostate" | "type" | "var" | "while" | "yield" | "yields"
+  | "static" | "then" | "to" | "trait" | "twostate" | "type" | "var" | "while" | "yield" | "yields"
 
 SPEC_KEYWORD = "requires" | "ensures" | "invariant" | "decreases" | "nonincreases" | "modifies" | "reads"
   | "assert" | "assume" | "expect" | "calc" | "reveal" | "hide" | "witness"
@@ -83,22 +103,37 @@ OPERATOR = "<==>" | "==>" | "<==" | "==" | "!=" | "<=" | ">=" | "&&" | "||" | "!
 
 %%
 
-<YYINITIAL> {
+<YYINITIAL, FUNCTION_NAME, TYPE_NAME, EXTENDS_LIST, FUNCTION_ATTR, TYPE_ATTR> {
   {WHITE_SPACE}        { return TokenType.WHITE_SPACE; }
 
   "//" [^\r\n]*        { return LINE_COMMENT; }
-  "/*"                 { commentDepth = 1; commentStart = zzStartRead; yybegin(IN_BLOCK_COMMENT); }
+  "/*"                 { commentDepth = 1; commentStart = zzStartRead; commentReturnState = yystate(); yybegin(IN_BLOCK_COMMENT); }
+}
 
+<FUNCTION_NAME> "{:" {IDENT}? { yybegin(FUNCTION_ATTR); return ATTRIBUTE; }
+<TYPE_NAME> "{:" {IDENT}?     { yybegin(TYPE_ATTR); return ATTRIBUTE; }
+<FUNCTION_ATTR> "}"           { yybegin(FUNCTION_NAME); return RBRACE; }
+<TYPE_ATTR> "}"               { yybegin(TYPE_NAME); return RBRACE; }
+
+<YYINITIAL> {
   "{:" {IDENT}?        { return ATTRIBUTE; }
   // After an identifier, "@L" is a label reference such as old@L(x) or F@L(x).
   "@" {IDENT}          {
                          if (zzStartRead > 0 && isIdChar(zzBuffer.charAt(zzStartRead - 1))) {
                            yypushback(yylength() - 1);
+                           yybegin(LABEL_NAME);
                            return OPERATOR;
                          }
                          return ATTRIBUTE;
                        }
 
+  {FUNCTION_KEYWORD}   { yybegin(FUNCTION_NAME); return KEYWORD; }
+  {TYPE_KEYWORD}       { yybegin(TYPE_NAME); return KEYWORD; }
+  "extends"            { yybegin(EXTENDS_LIST); return KEYWORD; }
+}
+
+// Inside an attribute, declaration keywords are plain keywords.
+<YYINITIAL, FUNCTION_ATTR, TYPE_ATTR> {
   // Dafny.atg scans "!in" only when a non-identifier character follows, so "!inside" is "!" + "inside".
   "!in" {ID_CHAR}*     { if (yylength() > 3) yypushback(yylength() - 1); return OPERATOR; }
 
@@ -109,7 +144,8 @@ OPERATOR = "<==>" | "==>" | "<==" | "==" | "!=" | "<=" | ">=" | "&&" | "||" | "!
 
   // Must precede IDENT: "'a'" also matches IDENT with the same length, and Dafny.atg reads it as a char.
   {CHAR_LITERAL}       { return CHAR; }
-  {IDENT}              { return IDENTIFIER; }
+  // Generic calls such as f<int>(x) are left out: the type would depend on text arbitrarily far to the right.
+  {IDENT}              { return isFollowedByParen() ? FUNCTION_CALL : IDENTIFIER; }
 
   {HEX_DIGITS}         { return NUMBER; }
   {REAL_NUMBER}        { return NUMBER; }
@@ -130,9 +166,29 @@ OPERATOR = "<==>" | "==>" | "<==" | "==" | "!=" | "<=" | ">=" | "&&" | "||" | "!
   "."                  { return DOT; }
 
   {OPERATOR}           { return OPERATOR; }
+
+  [^]                  { return TokenType.BAD_CHARACTER; }
 }
 
-// The whole nested comment is one token so that every token boundary is in YYINITIAL (restartable lexing).
+// Any other token ends the state and is scanned again in YYINITIAL.
+<FUNCTION_NAME, TYPE_NAME, EXTENDS_LIST> {
+  {KEYWORD} | {SPEC_KEYWORD} | {BUILTIN_TYPE} | {CONSTANT} | {CHAR_LITERAL} { yypushback(yylength()); yybegin(YYINITIAL); }
+}
+
+<FUNCTION_NAME> {IDENT} { yybegin(YYINITIAL); return FUNCTION_DECLARATION; }
+<TYPE_NAME> {IDENT}     { yybegin(YYINITIAL); return TYPE_DECLARATION; }
+
+<EXTENDS_LIST> {
+  {IDENT}              { return TYPE_REFERENCE; }
+  ","                  { return COMMA; }
+  "."                  { return DOT; }
+}
+
+<LABEL_NAME> {IDENT}    { yybegin(YYINITIAL); return IDENTIFIER; }
+
+<FUNCTION_NAME, TYPE_NAME, EXTENDS_LIST, LABEL_NAME> [^] { yypushback(yylength()); yybegin(YYINITIAL); }
+
+// The whole nested comment is one token so that commentDepth never has to survive a restart between tokens.
 <IN_BLOCK_COMMENT> {
   "/*"                 { commentDepth++; }
   "*/"                 { if (--commentDepth == 0) return endBlockComment(); }
@@ -140,5 +196,3 @@ OPERATOR = "<==>" | "==>" | "<==" | "==" | "!=" | "<=" | ">=" | "&&" | "||" | "!
   [^]                  { }
   <<EOF>>              { return endBlockComment(); }
 }
-
-[^]                    { return TokenType.BAD_CHARACTER; }

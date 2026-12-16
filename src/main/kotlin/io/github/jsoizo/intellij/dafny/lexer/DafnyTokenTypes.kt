@@ -9,6 +9,10 @@ object DafnyTokenTypes {
     @JvmField val TYPE = IElementType("TYPE", DafnyLanguage)
     @JvmField val CONSTANT = IElementType("CONSTANT", DafnyLanguage)
     @JvmField val IDENTIFIER = IElementType("IDENTIFIER", DafnyLanguage)
+    @JvmField val FUNCTION_DECLARATION = IElementType("FUNCTION_DECLARATION", DafnyLanguage)
+    @JvmField val FUNCTION_CALL = IElementType("FUNCTION_CALL", DafnyLanguage)
+    @JvmField val TYPE_DECLARATION = IElementType("TYPE_DECLARATION", DafnyLanguage)
+    @JvmField val TYPE_REFERENCE = IElementType("TYPE_REFERENCE", DafnyLanguage)
 
     @JvmField val NUMBER = IElementType("NUMBER", DafnyLanguage)
     @JvmField val STRING = IElementType("STRING", DafnyLanguage)
