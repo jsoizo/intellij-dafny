@@ -30,8 +30,8 @@ When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny
   **Verify Dafny Method at Caret**. **Cancel Dafny Verification** in the same menu stops it.
   Both menu items act on the nearest method whose name is at or above the caret.
   Dafny does not verify a method again until you change the file.
-- Ghost code, which Dafny uses only for verification and does not compile, has its own color.
-  By default it looks like unused code. To change the color, open **Settings | Editor | Color Scheme | Dafny**.
+- Ghost code, which Dafny uses only for verification and does not compile, is shown in italics
+  and keeps its syntax colors. To change its style, open **Settings | Editor | Color Scheme | Dafny**.
 - Quick documentation on hover, **Go to Declaration**, **Find Usages**, code completion, the **Structure** view,
   **Rename**, **Reformat Code**, parameter info, and quick fixes.
 - Edits to `dfyconfig.toml` reach the server before you save them.

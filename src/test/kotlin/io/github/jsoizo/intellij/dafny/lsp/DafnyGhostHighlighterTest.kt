@@ -1,7 +1,10 @@
 package io.github.jsoizo.intellij.dafny.lsp
 
 import com.intellij.openapi.editor.Document
+import com.intellij.openapi.editor.colors.EditorColorsManager
+import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
+import com.intellij.openapi.editor.impl.view.IterationState
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
@@ -9,6 +12,7 @@ import io.github.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage
 import io.github.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
+import java.awt.Font
 
 class DafnyGhostHighlighterTest : BasePlatformTestCase() {
     private val highlighter get() = DafnyGhostHighlighter.getInstance(project)
@@ -64,6 +68,29 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         myFixture.openFileInEditor(file)
 
         assertEmpty(ghostTexts(document))
+    }
+
+    fun testEverySchemeShowsGhostCodeInItalicsWithoutColors() {
+        EditorColorsManager.getInstance().allSchemes.forEach { scheme ->
+            val attributes = scheme.getAttributes(GHOST_CODE)
+            assertEquals(scheme.name, Font.ITALIC, attributes.fontType)
+            assertNull(scheme.name, attributes.foregroundColor)
+            assertNull(scheme.name, attributes.backgroundColor)
+            assertFalse(scheme.name, attributes.hasEffects())
+        }
+    }
+
+    fun testGhostCodeKeepsItsSyntaxColor() {
+        myFixture.configureByText("a.dfy", GHOST_METHOD)
+
+        highlighter.show(ghosts(GHOST_VAR))
+
+        val editor = myFixture.editor as EditorEx
+        val ghostKeyword = editor.document.text.indexOf("ghost")
+        val syntax = editor.highlighter.createIterator(ghostKeyword).textAttributes
+        val rendered = IterationState(editor, ghostKeyword, ghostKeyword + 1, null, false, false, false, false).mergedAttributes
+        assertEquals(syntax.foregroundColor, rendered.foregroundColor)
+        assertTrue(rendered.fontType and Font.ITALIC != 0)
     }
 
     fun testTheColorSettingsPageShowsTheGhostCodeColor() {
