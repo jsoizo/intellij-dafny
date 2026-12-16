@@ -1,0 +1,98 @@
+package io.github.jsoizo.intellij.dafny.lsp
+
+import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.platform.lsp.api.LspClientManager
+import com.intellij.platform.lsp.api.LspServerState
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
+import com.intellij.testFramework.fixtures.CodeInsightFixtureTestCase
+import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
+import com.intellij.ui.EditorNotificationPanel
+import com.intellij.ui.EditorNotifications
+import com.intellij.ui.EditorNotificationsImpl
+
+class DafnyLspClientIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixtureBuilder<*>>() {
+    override fun setUp() {
+        super.setUp()
+        DafnySettings.getInstance(project).loadState(DafnySettingsState(executablePath = testDafny.toString()))
+    }
+
+    override fun tearDown() {
+        try {
+            LspClientManager.getInstance(project).stopClients(DafnyLspIntegrationProvider::class.java)
+        } catch (e: Throwable) {
+            addSuppressedException(e)
+        } finally {
+            super.tearDown()
+        }
+    }
+
+    fun testOpeningADafnyFileHighlightsTheServerErrors() {
+        openFileWithUndeclaredName()
+
+        PlatformTestUtil.waitWithEventsDispatching(
+            { "No error about undeclaredName arrived. Errors: ${errorDescriptions()} Clients: ${clientStates()}" },
+            { errorDescriptions().any { "undeclaredName" in it } },
+            90,
+        )
+    }
+
+    fun testMissingDafnyShowsABannerUntilDafnyIsFoundAgain() {
+        openFileWithUndeclaredName()
+        PlatformTestUtil.waitWithEventsDispatching(
+            { "The Dafny client did not start. Clients: ${clientStates()}" },
+            { LspServerState.Running in clientStates() },
+            90,
+        )
+
+        DafnySettings.getInstance(project).loadState(DafnySettingsState(executablePath = "/missing/dafny"))
+        DafnyToolchainService.getInstance(project).reload()
+        PlatformTestUtil.waitWithEventsDispatching(
+            { "Dafny was not resolved again. Clients: ${clientStates()}" },
+            { DafnyToolchainService.getInstance(project).current is DafnyToolchain.Problem },
+            60,
+        )
+
+        waitForBanner("Dafny at /missing/dafny cannot be run")
+
+        DafnySettings.getInstance(project).loadState(DafnySettingsState(executablePath = testDafny.toString()))
+        DafnyToolchainService.getInstance(project).reload()
+        PlatformTestUtil.waitWithEventsDispatching(
+            { "The Dafny client did not start again. Clients: ${clientStates()}" },
+            { LspServerState.Running in clientStates() },
+            90,
+        )
+        waitForBanner(null)
+    }
+
+    private fun waitForBanner(expected: String?) {
+        val fileEditor = FileEditorManager.getInstance(project).getSelectedEditor(myFixture.file.virtualFile)!!
+        val notifications = EditorNotifications.getInstance(project) as EditorNotificationsImpl
+        fun shownBanner(): String? {
+            notifications.completeAsyncTasks()
+            return notifications.getNotificationPanels(fileEditor).entries
+                .firstOrNull { it.key == DafnyEditorNotificationProvider::class.java }
+                ?.let { (it.value as EditorNotificationPanel).text }
+        }
+
+        PlatformTestUtil.waitWithEventsDispatching(
+            { "The editor shows the banner \"${shownBanner()}\", not \"$expected\"" },
+            { shownBanner() == expected },
+            30,
+        )
+    }
+
+    // The LSP client restarts the daemon when the server registers features, which doHighlighting() rejects.
+    private fun errorDescriptions(): List<String> =
+        CodeInsightTestFixtureImpl.instantiateAndRun(myFixture.file, myFixture.editor, IntArray(0), true)
+            .filter { it.severity == HighlightSeverity.ERROR }
+            .map { it.description }
+
+    private fun openFileWithUndeclaredName() {
+        myFixture.configureByText("a.dfy", "method M() {\n  var x := undeclaredName;\n}\n")
+    }
+
+    private fun clientStates(): List<LspServerState> =
+        LspClientManager.getInstance(project).getClients(DafnyLspIntegrationProvider::class.java).map { it.state }
+}
