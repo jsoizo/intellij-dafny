@@ -33,24 +33,28 @@ private val VERSION = Regex("""^(\d+)\.(\d+)\.(\d+)""")
 
 @RequiresBackgroundThread
 fun resolveDafnyToolchain(executablePath: String): DafnyToolchain {
-    val executable =
-        if (executablePath.isBlank()) {
-            PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS("dafny")?.toPath() ?: return DafnyToolchain.NotFound
-        } else {
-            Path.of(executablePath.trim())
-        }
+    val executable = findDafny(executablePath) ?: return DafnyToolchain.NotFound
+    val version = readVersion(executable)
+    return when {
+        version == null -> DafnyToolchain.Unusable(executable)
+        version.major == 4 -> DafnyToolchain.Ready(executable, version)
+        else -> DafnyToolchain.Unsupported(executable, version)
+    }
+}
+
+private fun findDafny(executablePath: String): Path? =
+    if (executablePath.isBlank()) PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS("dafny")?.toPath()
+    else Path.of(executablePath.trim())
+
+private fun readVersion(executable: Path): DafnyVersion? {
     val output = try {
         ExecUtil.execAndGetOutput(GeneralCommandLine(executable.toString(), "--version"), 10_000)
     } catch (_: ExecutionException) {
-        return DafnyToolchain.Unusable(executable)
+        null
     }
-    if (output.isTimeout || output.exitCode != 0) return DafnyToolchain.Unusable(executable)
-    val (major, minor, patch) = VERSION.find(output.stdout.trim())?.destructured ?: return DafnyToolchain.Unusable(
-        executable
-    )
-    val version = DafnyVersion(major.toInt(), minor.toInt(), patch.toInt())
-    return if (version.major == 4) DafnyToolchain.Ready(executable, version) else DafnyToolchain.Unsupported(
-        executable,
-        version
-    )
+    return output
+        ?.takeIf { !it.isTimeout && it.exitCode == 0 }
+        ?.let { VERSION.find(it.stdout.trim()) }
+        ?.destructured
+        ?.let { (major, minor, patch) -> DafnyVersion(major.toInt(), minor.toInt(), patch.toInt()) }
 }
