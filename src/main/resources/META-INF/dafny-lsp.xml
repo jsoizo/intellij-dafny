@@ -9,4 +9,18 @@
                 nonDefaultProject="true"/>
         <editorNotificationProvider implementation="io.github.jsoizo.intellij.dafny.lsp.DafnyEditorNotificationProvider"/>
     </extensions>
+    <actions>
+        <action id="Dafny.VerifyMethodAtCaret"
+                class="io.github.jsoizo.intellij.dafny.lsp.DafnyVerifyMethodAction"
+                text="Verify Dafny Method at Caret"
+                description="Ask the Dafny language server to verify the method that starts at or above the caret">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="Dafny.CancelVerification"
+                class="io.github.jsoizo.intellij.dafny.lsp.DafnyCancelVerificationAction"
+                text="Cancel Dafny Verification"
+                description="Ask the Dafny language server to stop verifying the method that starts at or above the caret">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
 </idea-plugin>

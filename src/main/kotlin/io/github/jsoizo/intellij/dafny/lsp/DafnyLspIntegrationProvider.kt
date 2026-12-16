@@ -3,12 +3,15 @@ package io.github.jsoizo.intellij.dafny.lsp
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileTypes.FileTypeRegistry
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.platform.lsp.api.Lsp4jClient
 import com.intellij.platform.lsp.api.LspClient
 import com.intellij.platform.lsp.api.LspIntegrationProvider
 import com.intellij.platform.lsp.api.LspServerListener
+import com.intellij.platform.lsp.api.LspServerNotificationsHandler
 import com.intellij.platform.lsp.api.ProjectWideLspClientDescriptor
 import com.intellij.platform.lsp.api.customization.LspCompletionCustomizer
 import com.intellij.platform.lsp.api.customization.LspCompletionSupport
@@ -17,6 +20,7 @@ import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
 import com.intellij.ui.EditorNotifications
 import io.github.jsoizo.intellij.dafny.DafnyFileType
 import org.eclipse.lsp4j.InitializeResult
+import org.eclipse.lsp4j.services.LanguageServer
 
 internal class DafnyLspIntegrationProvider : LspIntegrationProvider {
     override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspIntegrationProvider.LspClientStarter) {
@@ -45,10 +49,22 @@ internal class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClient
         return GeneralCommandLine(listOf(executable.toString()) + arguments)
     }
 
+    override fun createLsp4jClient(handler: LspServerNotificationsHandler): Lsp4jClient = DafnyLsp4jClient(handler, this)
+
+    override val lsp4jServerClass: Class<out LanguageServer> = DafnyLanguageServer::class.java
+
     override val lspServerListener: LspServerListener = object : LspServerListener {
         override fun serverInitialized(params: InitializeResult) = updateBanners()
 
-        override fun serverStopped(shutdownNormally: Boolean) = updateBanners()
+        override fun serverStopped(shutdownNormally: Boolean) {
+            updateBanners()
+            ApplicationManager.getApplication().invokeLater(
+                {
+                    DafnyVerificationStatusService.getInstance(project).clear()
+                },
+                project.disposed,
+            )
+        }
 
         private fun updateBanners() = EditorNotifications.getInstance(project).updateAllNotifications()
     }

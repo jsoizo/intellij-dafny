@@ -1,0 +1,72 @@
+package io.github.jsoizo.intellij.dafny.lsp
+
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.platform.lsp.api.LspClientManager
+import com.intellij.util.concurrency.annotations.RequiresEdt
+import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.eclipse.lsp4j.TextDocumentPositionParams
+import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
+import org.eclipse.lsp4j.services.LanguageServer
+import java.util.concurrent.CompletableFuture
+
+interface DafnyLanguageServer : LanguageServer {
+    @JsonRequest("dafny/textDocument/verifySymbol")
+    fun verifySymbol(params: TextDocumentPositionParams): CompletableFuture<Boolean>
+
+    @JsonRequest("dafny/textDocument/cancelVerifySymbol")
+    fun cancelVerifySymbol(params: TextDocumentPositionParams): CompletableFuture<Boolean>
+}
+
+typealias DafnySymbolRequest = DafnyLanguageServer.(TextDocumentPositionParams) -> CompletableFuture<Boolean>
+
+fun sendSymbolRequest(project: Project, uri: String, position: Position, request: DafnySymbolRequest) {
+    val client = LspClientManager.getInstance(project).getClients(DafnyLspIntegrationProvider::class.java).firstOrNull() ?: return
+    val params = TextDocumentPositionParams(TextDocumentIdentifier(uri), position)
+    ApplicationManager.getApplication().executeOnPooledThread {
+        client.sendRequestSync { (it as DafnyLanguageServer).request(params) }
+    }
+}
+
+@RequiresEdt
+fun methodAtCaret(project: Project, editor: Editor, file: VirtualFile): DafnyVerifiable? {
+    val caretLine = editor.caretModel.logicalPosition.line
+    return DafnyVerificationStatusService.getInstance(project).verifiables(file)
+        .filter { it.nameStart.line <= caretLine }
+        .maxWithOrNull(compareBy({ it.nameStart.line }, { it.nameStart.character }))
+}
+
+sealed class DafnyMethodAtCaretAction(private val request: DafnySymbolRequest) : DumbAwareAction() {
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+
+    override fun update(e: AnActionEvent) {
+        val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
+        e.presentation.isVisible = file != null && isDafnyFile(file)
+        e.presentation.isEnabled = e.presentation.isVisible && target(e) != null
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        val project = e.project ?: return
+        val (uri, position) = target(e) ?: return
+        sendSymbolRequest(project, uri, position, request)
+    }
+
+    private fun target(e: AnActionEvent): Pair<String, Position>? {
+        val project = e.project ?: return null
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return null
+        val file = e.getData(CommonDataKeys.VIRTUAL_FILE) ?: return null
+        val method = methodAtCaret(project, editor, file) ?: return null
+        return DafnyLspClientDescriptor(project).getFileUri(file) to method.nameStart
+    }
+}
+
+class DafnyVerifyMethodAction : DafnyMethodAtCaretAction(DafnyLanguageServer::verifySymbol)
+
+class DafnyCancelVerificationAction : DafnyMethodAtCaretAction(DafnyLanguageServer::cancelVerifySymbol)

@@ -1,0 +1,112 @@
+package io.github.jsoizo.intellij.dafny.lsp
+
+import com.intellij.icons.AllIcons
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import org.eclipse.lsp4j.Position
+
+class DafnyVerificationStatusTest : BasePlatformTestCase() {
+    private val service get() = DafnyVerificationStatusService.getInstance(project)
+
+    fun testEachMethodGetsTheIconAndTooltipOfItsStatusOnItsNameLine() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+
+        service.show(status(version = null, ABS to DafnyVerificationStatus.ERROR, GOOD to DafnyVerificationStatus.CORRECT)) { 1 }
+
+        assertEquals(
+            mapOf(
+                0 to (AllIcons.RunConfigurations.TestFailed to "Verification failed"),
+                6 to (AllIcons.RunConfigurations.TestPassed to "Verified"),
+            ),
+            gutterMarks().mapValues { (_, mark) -> mark.icon to mark.tooltipText },
+        )
+    }
+
+    fun testEveryStatusHasItsOwnIconAndTooltip() {
+        val statuses = DafnyVerificationStatus.entries
+
+        assertEquals(statuses.size, statuses.map { it.icon }.distinct().size)
+        assertEquals(statuses.size, statuses.map { it.tooltip }.distinct().size)
+    }
+
+    fun testANewerStatusReplacesTheIcons() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.show(status(version = 3, ABS to DafnyVerificationStatus.QUEUED, GOOD to DafnyVerificationStatus.QUEUED)) { 3 }
+
+        service.show(status(version = 3, ABS to DafnyVerificationStatus.RUNNING)) { 3 }
+
+        assertEquals(mapOf(0 to DafnyVerificationStatus.RUNNING.icon), gutterMarks().mapValues { it.value.icon })
+    }
+
+    fun testAStatusForAnOlderDocumentVersionIsDropped() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.show(status(version = 5, ABS to DafnyVerificationStatus.STALE)) { 5 }
+
+        service.show(status(version = 4, ABS to DafnyVerificationStatus.CORRECT)) { 5 }
+
+        assertEquals(mapOf(0 to DafnyVerificationStatus.STALE.icon), gutterMarks().mapValues { it.value.icon })
+        assertEquals(listOf(DafnyVerificationStatus.STALE), service.verifiables(myFixture.file.virtualFile).map { it.status })
+    }
+
+    fun testEditingTheFileRemovesTheIcons() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
+
+        WriteCommandAction.runWriteCommandAction(project) { myFixture.editor.document.insertString(0, "// edited\n") }
+
+        assertEmpty(gutterMarks().entries)
+        assertEmpty(service.verifiables(myFixture.file.virtualFile))
+    }
+
+    fun testClosingTheFileForgetsItsStatus() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        val document = myFixture.editor.document
+        service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
+
+        FileEditorManager.getInstance(project).closeFile(myFixture.file.virtualFile)
+
+        assertEmpty(gutterMarks(document).entries)
+        assertEmpty(service.verifiables(myFixture.file.virtualFile))
+    }
+
+    fun testStoppingTheServerRemovesTheIcons() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
+
+        DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        assertEmpty(gutterMarks().entries)
+        assertEmpty(service.verifiables(myFixture.file.virtualFile))
+    }
+
+    private fun status(version: Int?, vararg verifiables: Pair<Position, DafnyVerificationStatus>) = DafnySymbolStatus(
+        DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile),
+        version,
+        verifiables.map { (start, status) -> DafnyVerifiable(start, status) },
+    )
+
+    private fun gutterMarks(document: com.intellij.openapi.editor.Document = myFixture.editor.document) =
+        gutterMarksByLine(project, document)
+
+    private companion object {
+        val ABS = Position(0, 7)
+        val GOOD = Position(6, 7)
+
+        val TWO_METHODS = """
+            method Abs(x: int) returns (y: int)
+              ensures y >= 0
+            {
+              y := x;
+            }
+
+            method Good(x: int) returns (y: int)
+              ensures y == x
+            {
+              y := x;
+            }
+        """.trimIndent()
+    }
+}
