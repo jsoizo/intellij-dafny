@@ -14,19 +14,19 @@ data class DafnyVersion(val major: Int, val minor: Int, val patch: Int) {
 sealed interface DafnyToolchain {
     data class Ready(val executable: Path, val version: DafnyVersion) : DafnyToolchain
 
-    sealed interface Problem : DafnyToolchain
+    sealed interface Problem : DafnyToolchain {
+        fun describe(): String = when (this) {
+            DafnyToolchain.NotFound -> "Dafny was not found on PATH"
+            is DafnyToolchain.Unsupported -> "Dafny $version at $executable is not supported. The plugin requires Dafny 4"
+            is DafnyToolchain.Unusable -> "Dafny at $executable cannot be run"
+        }
+    }
 
     data object NotFound : Problem
 
     data class Unsupported(val executable: Path, val version: DafnyVersion) : Problem
 
     data class Unusable(val executable: Path) : Problem
-}
-
-fun DafnyToolchain.Problem.describe(): String = when (this) {
-    DafnyToolchain.NotFound -> "Dafny was not found on PATH"
-    is DafnyToolchain.Unsupported -> "Dafny $version at $executable is not supported. The plugin requires Dafny 4"
-    is DafnyToolchain.Unusable -> "Dafny at $executable cannot be run"
 }
 
 private val VERSION = Regex("""^(\d+)\.(\d+)\.(\d+)""")
@@ -45,7 +45,12 @@ fun resolveDafnyToolchain(executablePath: String): DafnyToolchain {
         return DafnyToolchain.Unusable(executable)
     }
     if (output.isTimeout || output.exitCode != 0) return DafnyToolchain.Unusable(executable)
-    val (major, minor, patch) = VERSION.find(output.stdout.trim())?.destructured ?: return DafnyToolchain.Unusable(executable)
+    val (major, minor, patch) = VERSION.find(output.stdout.trim())?.destructured ?: return DafnyToolchain.Unusable(
+        executable
+    )
     val version = DafnyVersion(major.toInt(), minor.toInt(), patch.toInt())
-    return if (version.major == 4) DafnyToolchain.Ready(executable, version) else DafnyToolchain.Unsupported(executable, version)
+    return if (version.major == 4) DafnyToolchain.Ready(executable, version) else DafnyToolchain.Unsupported(
+        executable,
+        version
+    )
 }
