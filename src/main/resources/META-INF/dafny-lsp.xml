@@ -7,5 +7,6 @@
                 displayName="Dafny"
                 instance="io.github.jsoizo.intellij.dafny.lsp.DafnyConfigurable"
                 nonDefaultProject="true"/>
+        <editorNotificationProvider implementation="io.github.jsoizo.intellij.dafny.lsp.DafnyEditorNotificationProvider"/>
     </extensions>
 </idea-plugin>

@@ -6,9 +6,11 @@ import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.colors.ColorSettingsPage
 import com.intellij.platform.lsp.api.LspIntegrationProvider
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.ui.EditorNotificationProvider
 import io.github.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage
 import io.github.jsoizo.intellij.dafny.lexer.DafnyTokenTypes
 import io.github.jsoizo.intellij.dafny.lsp.DafnyConfigurable
+import io.github.jsoizo.intellij.dafny.lsp.DafnyEditorNotificationProvider
 import io.github.jsoizo.intellij.dafny.lsp.DafnyLspIntegrationProvider
 
 class DafnyPluginRegistrationTest : BasePlatformTestCase() {
@@ -32,5 +34,9 @@ class DafnyPluginRegistrationTest : BasePlatformTestCase() {
         val page = Configurable.PROJECT_CONFIGURABLE.getExtensions(project)
             .single { it.instanceClass == DafnyConfigurable::class.java.name }
         assertEquals("language", page.parentId)
+    }
+
+    fun testEditorBannerIsRegistered() {
+        assertTrue(EditorNotificationProvider.EP_NAME.getExtensions(project).any { it is DafnyEditorNotificationProvider })
     }
 }
