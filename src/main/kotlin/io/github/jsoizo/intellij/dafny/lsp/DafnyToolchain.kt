@@ -16,9 +16,9 @@ sealed interface DafnyToolchain {
 
     sealed interface Problem : DafnyToolchain {
         fun describe(): String = when (this) {
-            DafnyToolchain.NotFound -> "Dafny was not found on PATH"
-            is DafnyToolchain.Unsupported -> "Dafny $version at $executable is not supported. The plugin requires Dafny 4"
-            is DafnyToolchain.Unusable -> "Dafny at $executable cannot be run"
+            NotFound -> "Dafny was not found on PATH"
+            is Unsupported -> "Dafny $version at $executable is not supported. The plugin requires Dafny 4"
+            is Unusable -> "Dafny at $executable cannot be run"
         }
     }
 
