@@ -29,8 +29,7 @@ When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny
 - Edits to `dfyconfig.toml` reach the server before you save them.
   Completion and formatting in `dfyconfig.toml` stay with the IDE.
 
-The plugin needs Dafny 4. It uses the first `dafny` it finds on `PATH`, in `/opt/homebrew/bin`, in `/usr/local/bin`, or in
-`~/.dotnet/tools`. On Windows, it searches `PATH` only.
+The plugin needs Dafny 4. It uses the first `dafny` it finds on `PATH`.
 To use another Dafny, set its path in **Settings | Languages & Frameworks | Dafny**.
 The same page sets when Dafny verifies (on save, on change, or never), the number of cores, the verification time limit,
 and extra arguments for `dafny server`. These settings belong to the project and are not shared through version control.

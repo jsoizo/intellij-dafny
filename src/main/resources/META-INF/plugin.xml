@@ -15,7 +15,7 @@
         and quick fixes from the Dafny language server</li>
     </ul>
     <p>The language server features need Dafny 4 and an IDE with the IntelliJ Platform's built-in LSP support.
-    The plugin looks for <code>dafny</code> on PATH and in common installation directories.
+    The plugin looks for <code>dafny</code> on PATH.
     To use another Dafny, set its path in <b>Settings | Languages &amp; Frameworks | Dafny</b>.</p>
     ]]></description>
     <depends>com.intellij.modules.platform</depends>

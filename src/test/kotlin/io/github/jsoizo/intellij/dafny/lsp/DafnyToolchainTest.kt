@@ -25,79 +25,40 @@ class DafnyToolchainTest : BasePlatformTestCase() {
     }
 
     fun testConfiguredDafny4IsReady() {
-        val toolchain = resolveDafnyToolchain(testDafny.toString(), candidates = emptyList())
+        val toolchain = resolveDafnyToolchain(testDafny.toString())
 
         assertEquals(testDafny, (toolchain as DafnyToolchain.Ready).executable)
         assertEquals(4, toolchain.version.major)
     }
 
-    fun testEmptyPathFindsDafnyOnPath() {
-        val candidates = dafnyCandidates(testDafny.parent.toString(), home = directory, isWindows = false)
+    fun testEmptyPathFindsDafny4OnPath() {
+        val toolchain = resolveDafnyToolchain("")
 
-        val toolchain = resolveDafnyToolchain("", candidates)
-
-        assertEquals(testDafny.parent.resolve("dafny"), (toolchain as DafnyToolchain.Ready).executable)
+        assertEquals(4, (toolchain as DafnyToolchain.Ready).version.major)
     }
 
-    fun testConfiguredPathDoesNotFallBackToSearch() {
+    fun testMissingConfiguredPathIsUnusable() {
         val missing = directory.resolve("missing/dafny")
 
-        val toolchain = resolveDafnyToolchain(missing.toString(), candidates = listOf(testDafny))
-
-        assertEquals(missing.toString(), (toolchain as DafnyToolchain.Unusable).executable)
-    }
-
-    fun testNothingOnTheCandidatesIsNotFound() {
-        val candidates = listOf(directory.resolve("dafny"), directory.resolve("bin/dafny"))
-
-        assertEquals(DafnyToolchain.NotFound(candidates), resolveDafnyToolchain("", candidates))
+        assertEquals(DafnyToolchain.Unusable(missing), resolveDafnyToolchain(missing.toString()))
     }
 
     fun testDafny3IsUnsupported() {
         val dafny3 = script("echo 3.13.1")
 
-        assertEquals(
-            DafnyToolchain.Unsupported(dafny3, DafnyVersion(3, 13, 1)),
-            resolveDafnyToolchain(dafny3.toString(), candidates = emptyList()),
-        )
+        assertEquals(DafnyToolchain.Unsupported(dafny3, DafnyVersion(3, 13, 1)), resolveDafnyToolchain(dafny3.toString()))
     }
 
     fun testOutputThatIsNotAVersionIsUnusable() {
         val garbage = script("echo 'Unhandled exception'")
 
-        val toolchain = resolveDafnyToolchain(garbage.toString(), candidates = emptyList())
-
-        assertTrue(toolchain.toString(), (toolchain as DafnyToolchain.Unusable).reason.contains("Unhandled exception"))
+        assertEquals(DafnyToolchain.Unusable(garbage), resolveDafnyToolchain(garbage.toString()))
     }
 
     fun testFailingVersionCommandIsUnusable() {
-        val failing = script("exit 3")
+        val failing = script("echo 4.11.0; exit 3")
 
-        val toolchain = resolveDafnyToolchain(failing.toString(), candidates = emptyList())
-
-        assertTrue(toolchain.toString(), (toolchain as DafnyToolchain.Unusable).reason.contains("code 3"))
-    }
-
-    fun testPathIsSearchedBeforeTheInstallationDirectories() {
-        val home = Path.of("/home/me")
-
-        assertEquals(
-            listOf(
-                Path.of("/a/dafny"),
-                Path.of("/b/dafny"),
-                Path.of("/opt/homebrew/bin/dafny"),
-                Path.of("/usr/local/bin/dafny"),
-                Path.of("/home/me/.dotnet/tools/dafny"),
-            ),
-            dafnyCandidates("/a::/b:/a", home, isWindows = false),
-        )
-    }
-
-    fun testWindowsSearchesOnlyPath() {
-        assertEquals(
-            listOf(Path.of("bin", "dafny.exe"), Path.of("tools", "dafny.exe")),
-            dafnyCandidates("bin;\"tools\"", Path.of("home"), isWindows = true),
-        )
+        assertEquals(DafnyToolchain.Unusable(failing), resolveDafnyToolchain(failing.toString()))
     }
 
     private fun script(body: String): Path {

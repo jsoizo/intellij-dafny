@@ -16,7 +16,7 @@ class DafnyToolchainService(private val project: Project) {
     @RequiresBackgroundThread
     fun resolve(): DafnyToolchain {
         val executablePath = DafnySettings.getInstance(project).state.executablePath
-        val resolved = resolveDafnyToolchain(executablePath, defaultDafnyCandidates())
+        val resolved = resolveDafnyToolchain(executablePath)
         val previous = current
         current = resolved
         if (resolved != previous) EditorNotifications.getInstance(project).updateAllNotifications()

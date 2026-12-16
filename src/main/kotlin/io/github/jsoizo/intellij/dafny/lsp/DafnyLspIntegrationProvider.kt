@@ -13,8 +13,6 @@ import com.intellij.platform.lsp.api.ProjectWideLspClientDescriptor
 import com.intellij.platform.lsp.api.customization.LspCompletionCustomizer
 import com.intellij.platform.lsp.api.customization.LspCompletionSupport
 import com.intellij.platform.lsp.api.customization.LspCustomization
-import com.intellij.platform.lsp.api.customization.LspFormattingCustomizer
-import com.intellij.platform.lsp.api.customization.LspFormattingSupport
 import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
 import com.intellij.ui.EditorNotifications
 import io.github.jsoizo.intellij.dafny.DafnyFileType
@@ -38,16 +36,13 @@ class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClientDescripto
     override fun createCommandLine(): GeneralCommandLine {
         val executable = when (val toolchain = DafnyToolchainService.getInstance(project).resolve()) {
             is DafnyToolchain.Ready -> toolchain.executable
-            is DafnyToolchain.Problem -> {
-                val searched = if (toolchain is DafnyToolchain.NotFound) " Searched: ${toolchain.searched.joinToString()}" else ""
-                throw ExecutionException(
-                    "${toolchain.describe()}. Install Dafny 4, or set the path to the Dafny executable " +
-                        "in Settings | Languages & Frameworks | Dafny.$searched"
-                )
-            }
+            is DafnyToolchain.Problem -> throw ExecutionException(
+                "${toolchain.describe()}. Install Dafny 4, or set the path to the Dafny executable " +
+                    "in Settings | Languages & Frameworks | Dafny."
+            )
         }
         val arguments = serverArguments(DafnySettings.getInstance(project).state)
-        return GeneralCommandLine(listOf(executable.toString()) + arguments).withWorkDirectory(project.basePath)
+        return GeneralCommandLine(listOf(executable.toString()) + arguments)
     }
 
     override val lspServerListener: LspServerListener = object : LspServerListener {
@@ -58,22 +53,13 @@ class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClientDescripto
         private fun updateBanners() = EditorNotifications.getInstance(project).updateAllNotifications()
     }
 
-    override val lspCustomization: LspCustomization = CompletionAndFormattingForDafnySourcesOnly
+    override val lspCustomization: LspCustomization = CompletionForDafnySourcesOnly
 }
 
-private object CompletionAndFormattingForDafnySourcesOnly : LspCustomization() {
+private object CompletionForDafnySourcesOnly : LspCustomization() {
     override val completionCustomizer: LspCompletionCustomizer = object : LspCompletionSupport() {
         override fun shouldRunCodeCompletion(parameters: CompletionParameters): Boolean =
             parameters.originalFile.virtualFile?.let(::isDafnyFile) == true
-    }
-
-    override val formattingCustomizer: LspFormattingCustomizer = object : LspFormattingSupport() {
-        override fun shouldFormatThisFileExclusivelyByServer(
-            file: VirtualFile,
-            ideCanFormatThisFileItself: Boolean,
-            serverExplicitlyWantsToFormatThisFile: Boolean,
-        ): Boolean = isDafnyFile(file) &&
-            super.shouldFormatThisFileExclusivelyByServer(file, ideCanFormatThisFileItself, serverExplicitlyWantsToFormatThisFile)
     }
 }
 

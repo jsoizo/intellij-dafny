@@ -44,7 +44,7 @@ class DafnyLspClientDescriptorTest : BasePlatformTestCase() {
 
         val error = Assert.assertThrows(ExecutionException::class.java) { DafnyLspClientDescriptor(project).createCommandLine() }
 
-        assertTrue(error.message, error.message!!.startsWith("Dafny at /missing/dafny cannot be used"))
+        assertTrue(error.message, error.message!!.startsWith("Dafny at /missing/dafny cannot be run"))
         assertTrue(error.message, error.message!!.contains("Settings | Languages & Frameworks | Dafny"))
     }
 }

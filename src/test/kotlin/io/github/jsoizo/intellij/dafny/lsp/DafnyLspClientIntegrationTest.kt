@@ -11,14 +11,10 @@ import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.ui.EditorNotificationPanel
 import com.intellij.ui.EditorNotifications
 import com.intellij.ui.EditorNotificationsImpl
-import java.nio.file.Files
-import java.nio.file.Path
 
 class DafnyLspClientIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixtureBuilder<*>>() {
     override fun setUp() {
         super.setUp()
-        // The fixture does not create the project directory, and the server process runs in it.
-        Files.createDirectories(Path.of(project.basePath!!))
         DafnySettings.getInstance(project).loadState(DafnySettingsState(executablePath = testDafny.toString()))
     }
 
@@ -67,7 +63,7 @@ class DafnyLspClientIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixt
             60,
         )
 
-        waitForBanner("Dafny at /missing/dafny cannot be used: no file exists at this path")
+        waitForBanner("Dafny at /missing/dafny cannot be run")
 
         DafnySettings.getInstance(project).loadState(DafnySettingsState(executablePath = testDafny.toString()))
         DafnyToolchainService.getInstance(project).reload()
