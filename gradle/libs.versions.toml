@@ -1,0 +1,14 @@
+[versions]
+# Compile and test against the lowest supported IDE (since-build 253).
+intellijIdea = "2025.3"
+kotlin = "2.5.0"
+intellijPlatform = "2.20.1"
+junit4 = "4.13.2"
+
+[libraries]
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+intellijPlatform = { id = "org.jetbrains.intellij.platform", version.ref = "intellijPlatform" }
+intellijPlatform-grammarkit = { id = "org.jetbrains.intellij.platform.grammarkit", version.ref = "intellijPlatform" }

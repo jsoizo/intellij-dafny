@@ -4,16 +4,34 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.5.0"
-    id("org.jetbrains.intellij.platform") version "2.20.1"
-    id("org.jetbrains.intellij.platform.grammarkit") version "2.20.1"
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.intellijPlatform)
+    alias(libs.plugins.intellijPlatform.grammarkit)
 }
 
 group = "io.github.jsoizo"
 version = "0.1.0"
 
-val localIde = providers.gradleProperty("localIdePath").getOrElse("/Applications/IntelliJ IDEA.app")
+// Optional: CI and other machines may have no local IDE, so the tasks that use it exist only when it does.
+val localIde = file(providers.gradleProperty("localIdePath").getOrElse("/Applications/IntelliJ IDEA.app"))
+    .takeIf { it.exists() }
+val runIdeLocalName = "runIdeLocal"
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+// The local IDE differs per machine, so its build number must not end up in the lock state.
+configurations.matching { it.name.endsWith("_$runIdeLocalName") || it.name.endsWith("LocalInstance") }.configureEach {
+    resolutionStrategy.deactivateDependencyLocking()
+}
 
 repositories {
     mavenCentral()
@@ -24,11 +42,11 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        local(localIde)
+        intellijIdea(libs.versions.intellijIdea)
         testFramework(TestFrameworkType.Platform)
         pluginVerifier()
     }
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit4)
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -54,14 +72,25 @@ sourceSets.main {
 intellijPlatform {
     pluginConfiguration {
         ideaVersion {
-            sinceBuild = "253"
+            // "2025.3" -> "253": the lowest supported build is the one we compile against.
+            sinceBuild = libs.versions.intellijIdea.map { it.split(".").let { (year, release) -> year.takeLast(2) + release } }
             untilBuild = provider { null }
         }
     }
     pluginVerification {
         ides {
-            create(IntelliJPlatformType.IntellijIdea, "2025.3")
-            local(localIde)
+            create(IntelliJPlatformType.IntellijIdea, libs.versions.intellijIdea)
+            localIde?.let { local(it) }
+        }
+    }
+}
+
+if (localIde != null) {
+    intellijPlatformTesting {
+        runIde {
+            register(runIdeLocalName) {
+                localPath = localIde
+            }
         }
     }
 }
