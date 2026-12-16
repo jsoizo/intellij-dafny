@@ -9,8 +9,14 @@
       <li>Comment with Line Comment and Comment with Block Comment</li>
       <li>Brace matching and automatic closing</li>
       <li>Spellchecking in comments</li>
+      <li>Syntax, type, and verification errors from the Dafny language server.
+        Dafny verifies a file when you save it by default.</li>
+      <li>Quick documentation, Go to Declaration, Find Usages, completion, Structure, Rename, Reformat Code, parameter info,
+        and quick fixes from the Dafny language server</li>
     </ul>
-    <p>The plugin is at an early stage. Verification, error reporting, code completion, navigation, and formatting are not supported yet.</p>
+    <p>The language server features need Dafny 4 and an IDE with the IntelliJ Platform's built-in LSP support.
+    The plugin looks for <code>dafny</code> on PATH and in common installation directories.
+    To use another Dafny, set its path in <b>Settings | Languages &amp; Frameworks | Dafny</b>.</p>
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="dafny-spellchecker.xml">com.intellij.modules.spellchecker</depends>

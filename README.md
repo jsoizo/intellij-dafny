@@ -1,7 +1,7 @@
 # Dafny plugin for the IntelliJ Platform
 
 This plugin adds editor support for [Dafny](https://dafny.org/) source files (`.dfy`).
-It is at an early stage and covers syntax highlighting and basic editing only.
+It highlights and edits Dafny code on its own, and connects to the Dafny language server for errors, verification, and navigation.
 
 ## Features
 
@@ -18,13 +18,35 @@ It is at an early stage and covers syntax highlighting and basic editing only.
 - Brace matching and automatic closing for `()`, `[]`, `{}`, and attributes such as `{:axiom}`.
 - Spellchecking in comments only. Strings, keywords, and identifiers are not checked.
 
-The plugin does not support verification, error reporting, code completion, navigation, or formatting yet.
+### Language server
+
+When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny server`) and shows what it reports:
+
+- Syntax, type, and verification errors in the editor.
+  By default, Dafny verifies a file when you save it, not when you open or edit it.
+- Quick documentation on hover, **Go to Declaration**, **Find Usages**, code completion, the **Structure** view,
+  **Rename**, **Reformat Code**, parameter info, and quick fixes.
+- Edits to `dfyconfig.toml` reach the server before you save them.
+  Completion and formatting in `dfyconfig.toml` stay with the IDE.
+
+The plugin needs Dafny 4. It uses the first `dafny` it finds on `PATH`, in `/opt/homebrew/bin`, in `/usr/local/bin`, or in
+`~/.dotnet/tools`. On Windows, it searches `PATH` only.
+To use another Dafny, set its path in **Settings | Languages & Frameworks | Dafny**.
+The same page sets when Dafny verifies (on save, on change, or never), the number of cores, the verification time limit,
+and extra arguments for `dafny server`. These settings belong to the project and are not shared through version control.
+To share options with your team, put them in `dfyconfig.toml`.
+
+If Dafny is missing, is not version 4, or cannot run, or if the server stops unexpectedly, a banner at the top of the editor
+says so and links to the settings.
+The language services widget in the status bar can also restart the server and open the settings.
 
 ## Compatibility
 
 The plugin requires IntelliJ IDEA 2026.1.4 or later.
 It is tested only in IntelliJ IDEA.
 It depends only on the IntelliJ Platform, so other IntelliJ-based IDEs should also work if their build is 261.26222 or later (see **Help | About**).
+The language server features use the IntelliJ Platform's built-in LSP support.
+In an IDE without it, highlighting and editing still work, but the plugin does not start the server.
 
 ## Installation
 
@@ -45,10 +67,13 @@ Report bugs and feature requests in [GitHub Issues](https://github.com/jsoizo/in
 You need JDK 21 to run Gradle.
 Gradle downloads IntelliJ IDEA 2026.1.4 on the first build and compiles and tests the plugin against it.
 
+The tests run a real Dafny 4. They use the executable that the `DAFNY_EXECUTABLE` environment variable names,
+or else the `dafny` on `PATH`. Without either, the tests fail.
+
 ### Build and run
 
 ```sh
-./gradlew test            # lexer and editor tests
+./gradlew test            # lexer, editor, and language server tests
 ./gradlew buildPlugin     # plugin ZIP in build/distributions/
 ./gradlew verifyPlugin    # Plugin Verifier against 2026.1.4 and the local IDE
 ./gradlew runIde          # sandbox IntelliJ IDEA 2026.1.4 with the plugin installed
