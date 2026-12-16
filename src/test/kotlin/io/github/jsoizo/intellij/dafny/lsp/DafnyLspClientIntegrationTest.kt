@@ -9,7 +9,8 @@ import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
 import com.intellij.testFramework.fixtures.CodeInsightFixtureTestCase
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import com.intellij.ui.EditorNotificationPanel
-import com.intellij.ui.EditorNotificationProvider
+import com.intellij.ui.EditorNotifications
+import com.intellij.ui.EditorNotificationsImpl
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -66,7 +67,7 @@ class DafnyLspClientIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixt
             60,
         )
 
-        assertEquals("Dafny at /missing/dafny cannot be used: no file exists at this path", bannerText())
+        waitForBanner("Dafny at /missing/dafny cannot be used: no file exists at this path")
 
         DafnySettings.getInstance(project).loadState(DafnySettingsState(executablePath = testDafny.toString()))
         DafnyToolchainService.getInstance(project).reload()
@@ -75,17 +76,24 @@ class DafnyLspClientIntegrationTest : CodeInsightFixtureTestCase<EmptyModuleFixt
             { LspServerState.Running in clientStates() },
             90,
         )
-        assertNull(bannerText())
+        waitForBanner(null)
     }
 
-    private fun bannerText(): String? {
-        val file = myFixture.file.virtualFile
-        val fileEditor = FileEditorManager.getInstance(project).getSelectedEditor(file)!!
-        val banner = EditorNotificationProvider.EP_NAME.getExtensions(project)
-            .filterIsInstance<DafnyEditorNotificationProvider>().single()
-            .collectNotificationData(project, file)
-            ?.apply(fileEditor) as EditorNotificationPanel?
-        return banner?.text
+    private fun waitForBanner(expected: String?) {
+        val fileEditor = FileEditorManager.getInstance(project).getSelectedEditor(myFixture.file.virtualFile)!!
+        val notifications = EditorNotifications.getInstance(project) as EditorNotificationsImpl
+        var shown: String? = null
+        PlatformTestUtil.waitWithEventsDispatching(
+            { "The editor shows the banner \"$shown\", not \"$expected\"" },
+            {
+                notifications.completeAsyncTasks()
+                shown = notifications.getNotificationPanels(fileEditor).entries
+                    .firstOrNull { it.key == DafnyEditorNotificationProvider::class.java }
+                    ?.let { (it.value as EditorNotificationPanel).text }
+                shown == expected
+            },
+            30,
+        )
     }
 
     private fun openFileWithUndeclaredName() {
