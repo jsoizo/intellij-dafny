@@ -16,41 +16,35 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
     fun testGhostRangesGetTheGhostCodeColor() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
 
-        highlighter.show(ghosts(version = null, GHOST_VAR)) { 1 }
+        highlighter.show(ghosts(GHOST_VAR))
 
         assertEquals(listOf("ghost var g := x;"), ghostTexts())
     }
 
-    fun testANewerNotificationReplacesTheGhostRanges() {
+    fun testALaterNotificationReplacesTheGhostRanges() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
-        highlighter.show(ghosts(version = 3, GHOST_VAR)) { 3 }
+        highlighter.show(ghosts(GHOST_VAR))
 
-        highlighter.show(ghosts(version = 3, Range(Position(4, 2), Position(4, 9)))) { 3 }
+        highlighter.show(ghosts(Range(Position(4, 2), Position(4, 9))))
 
         assertEquals(listOf("y := x;"), ghostTexts())
     }
 
-    fun testGhostRangesForAnOlderDocumentVersionAreDropped() {
+    fun testReopeningTheFileShowsTheGhostColorOnce() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
-
-        highlighter.show(ghosts(version = 4, GHOST_VAR)) { 5 }
-
-        assertEmpty(ghostTexts())
-    }
-
-    fun testClosingTheFileRemovesTheGhostColor() {
-        myFixture.configureByText("a.dfy", GHOST_METHOD)
+        val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
-        highlighter.show(ghosts(version = null, GHOST_VAR)) { 1 }
+        highlighter.show(ghosts(GHOST_VAR))
 
-        FileEditorManager.getInstance(project).closeFile(myFixture.file.virtualFile)
+        FileEditorManager.getInstance(project).closeFile(file)
+        myFixture.openFileInEditor(file)
 
-        assertEmpty(ghostTexts(document))
+        assertEquals(listOf("ghost var g := x;"), ghostTexts(document))
     }
 
     fun testStoppingTheServerRemovesTheGhostColor() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
-        highlighter.show(ghosts(version = null, GHOST_VAR)) { 1 }
+        highlighter.show(ghosts(GHOST_VAR))
 
         DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
@@ -66,8 +60,8 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         assertTrue(page.demoText, page.demoText.contains("<$tag>ghost "))
     }
 
-    private fun ghosts(version: Int?, vararg ranges: Range) =
-        DafnyGhostRanges(DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile), version, ranges.toList())
+    private fun ghosts(vararg ranges: Range) =
+        DafnyGhostRanges(DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile), ranges.toList())
 
     private fun ghostTexts(document: Document = myFixture.editor.document): List<String> =
         DocumentMarkupModel.forDocument(document, project, true).allHighlighters

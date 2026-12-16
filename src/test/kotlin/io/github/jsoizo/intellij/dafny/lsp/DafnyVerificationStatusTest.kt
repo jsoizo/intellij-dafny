@@ -2,6 +2,7 @@ package io.github.jsoizo.intellij.dafny.lsp
 
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
@@ -50,25 +51,32 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         assertEquals(listOf(DafnyVerificationStatus.STALE), service.verifiables(myFixture.file.virtualFile).map { it.status })
     }
 
-    fun testEditingTheFileRemovesTheIcons() {
+    fun testEditingTheFileKeepsTheIconsAndTheStatus() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
         service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
 
-        WriteCommandAction.runWriteCommandAction(project) { myFixture.editor.document.insertString(0, "// edited\n") }
+        WriteCommandAction.runWriteCommandAction(project) {
+            val document = myFixture.editor.document
+            document.insertString(document.text.indexOf("y := x;"), "// edited\n  ")
+        }
 
-        assertEmpty(gutterMarks().entries)
-        assertEmpty(service.verifiables(myFixture.file.virtualFile))
+        assertEquals(mapOf(0 to DafnyVerificationStatus.CORRECT.icon), gutterMarks().mapValues { it.value.icon })
+        assertEquals(listOf(DafnyVerificationStatus.CORRECT), service.verifiables(myFixture.file.virtualFile).map { it.status })
     }
 
-    fun testClosingTheFileForgetsItsStatus() {
+    fun testReopeningTheFileShowsItsIconsOnce() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
+        val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
         service.show(status(version = null, ABS to DafnyVerificationStatus.CORRECT)) { 1 }
 
-        FileEditorManager.getInstance(project).closeFile(myFixture.file.virtualFile)
+        FileEditorManager.getInstance(project).closeFile(file)
+        myFixture.openFileInEditor(file)
 
-        assertEmpty(gutterMarks(document).entries)
-        assertEmpty(service.verifiables(myFixture.file.virtualFile))
+        val icons = DocumentMarkupModel.forDocument(document, project, true).allHighlighters
+            .filter { it.isValid && it.gutterIconRenderer is DafnyStatusIcon }
+            .map { document.getLineNumber(it.startOffset) to it.gutterIconRenderer!!.icon }
+        assertEquals(listOf(0 to DafnyVerificationStatus.CORRECT.icon), icons)
     }
 
     fun testStoppingTheServerRemovesTheIcons() {

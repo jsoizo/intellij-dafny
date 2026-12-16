@@ -17,40 +17,45 @@ import io.github.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
 
-data class DafnyGhostRanges(val uri: String, val version: Int?, val ranges: List<Range>)
+data class DafnyGhostRanges(val uri: String, val ranges: List<Range>)
 
 @Service(Service.Level.PROJECT)
 class DafnyGhostHighlighter(private val project: Project) : Disposable {
     private val descriptor = DafnyLspClientDescriptor(project)
+    private val rangesByUri = mutableMapOf<String, List<Range>>()
 
     init {
         project.messageBus.connect(this).subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
-            override fun fileClosed(source: FileEditorManager, file: VirtualFile) {
-                if (!source.isFileOpen(file)) FileDocumentManager.getInstance().getCachedDocument(file)?.let(::removeGhosts)
+            override fun fileOpened(source: FileEditorManager, file: VirtualFile) {
+                if (!isDafnyFile(file)) return
+                val document = FileDocumentManager.getInstance().getDocument(file) ?: return
+                draw(document, rangesByUri[descriptor.getFileUri(file)].orEmpty())
             }
         })
     }
 
     @RequiresEdt
-    fun show(ghosts: DafnyGhostRanges, documentVersion: (Document) -> Int?) {
-        val documents = openDocuments(project, descriptor, ghosts.uri)
-        if (documents.any { isOlderThan(ghosts.version, it, documentVersion) }) return
-        documents.forEach { document ->
-            removeGhosts(document)
-            val markup = DocumentMarkupModel.forDocument(document, project, true)
-            ghosts.ranges.forEach { range ->
-                val start = document.offsetOf(range.start) ?: return@forEach
-                val end = document.offsetOf(range.end) ?: return@forEach
-                markup.addRangeHighlighter(GHOST_CODE, start, end, HighlighterLayer.ADDITIONAL_SYNTAX, HighlighterTargetArea.EXACT_RANGE)
-            }
-        }
+    fun show(ghosts: DafnyGhostRanges) {
+        rangesByUri[ghosts.uri] = ghosts.ranges
+        openDocuments(project, descriptor, ghosts.uri).forEach { draw(it, ghosts.ranges) }
     }
 
     @RequiresEdt
     fun clear() {
+        rangesByUri.clear()
         FileEditorManager.getInstance(project).openFiles
             .mapNotNull { FileDocumentManager.getInstance().getCachedDocument(it) }
             .forEach(::removeGhosts)
+    }
+
+    private fun draw(document: Document, ranges: List<Range>) {
+        removeGhosts(document)
+        val markup = DocumentMarkupModel.forDocument(document, project, true)
+        ranges.forEach { range ->
+            val start = document.offsetOf(range.start) ?: return@forEach
+            val end = document.offsetOf(range.end) ?: return@forEach
+            markup.addRangeHighlighter(GHOST_CODE, start, end, HighlighterLayer.ADDITIONAL_SYNTAX, HighlighterTargetArea.EXACT_RANGE)
+        }
     }
 
     private fun removeGhosts(document: Document) {

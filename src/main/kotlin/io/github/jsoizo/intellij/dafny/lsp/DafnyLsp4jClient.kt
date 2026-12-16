@@ -26,10 +26,11 @@ class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private val descr
         onEdt { DafnyVerificationStatusService.getInstance(project).show(status, ::documentVersion) }
     }
 
+    // Not checked against the document version: Dafny restarts this notification's version at 1 on every didOpen.
     @JsonNotification("dafny/ghost/diagnostics")
     fun ghostDiagnostics(params: GhostDiagnosticsParams) {
-        val ghosts = DafnyGhostRanges(ideUri(params.uri), params.version, params.diagnostics.map { it.range })
-        onEdt { DafnyGhostHighlighter.getInstance(project).show(ghosts, ::documentVersion) }
+        val ghosts = DafnyGhostRanges(ideUri(params.uri), params.diagnostics.map { it.range })
+        onEdt { DafnyGhostHighlighter.getInstance(project).show(ghosts) }
     }
 
     // lsp4j logs a warning for every notification that has no handler.
@@ -57,6 +58,6 @@ class SymbolStatusParams(val uri: String, val version: Int?, val namedVerifiable
 
 class NamedVerifiable(val nameRange: Range, val status: Int)
 
-class GhostDiagnosticsParams(val uri: String, val version: Int?, val diagnostics: List<GhostDiagnostic>)
+class GhostDiagnosticsParams(val uri: String, val diagnostics: List<GhostDiagnostic>)
 
 class GhostDiagnostic(val range: Range)

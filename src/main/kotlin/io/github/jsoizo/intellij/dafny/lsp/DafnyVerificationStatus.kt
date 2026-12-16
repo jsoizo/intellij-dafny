@@ -6,9 +6,6 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
-import com.intellij.openapi.editor.EditorFactory
-import com.intellij.openapi.editor.event.DocumentEvent
-import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.editor.markup.GutterIconRenderer
 import com.intellij.openapi.editor.markup.HighlighterLayer
@@ -45,21 +42,16 @@ data class DafnySymbolStatus(val uri: String, val version: Int?, val verifiables
 @Service(Service.Level.PROJECT)
 class DafnyVerificationStatusService(private val project: Project) : Disposable {
     private val descriptor = DafnyLspClientDescriptor(project)
+
+    // Dafny sends a status only when it changes, so the last one stays valid until the server replaces it or stops.
     private val statuses = mutableMapOf<String, DafnySymbolStatus>()
 
     init {
-        EditorFactory.getInstance().eventMulticaster.addDocumentListener(object : DocumentListener {
-            override fun documentChanged(event: DocumentEvent) {
-                if (statuses.isEmpty()) return
-                val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
-                if (statuses.remove(descriptor.getFileUri(file)) != null) removeIcons(event.document)
-            }
-        }, this)
         project.messageBus.connect(this).subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
-            override fun fileClosed(source: FileEditorManager, file: VirtualFile) {
-                if (source.isFileOpen(file)) return
-                statuses.remove(descriptor.getFileUri(file))
-                FileDocumentManager.getInstance().getCachedDocument(file)?.let(::removeIcons)
+            override fun fileOpened(source: FileEditorManager, file: VirtualFile) {
+                if (!isDafnyFile(file)) return
+                val document = FileDocumentManager.getInstance().getDocument(file) ?: return
+                draw(document, statuses[descriptor.getFileUri(file)])
             }
         })
     }
@@ -69,16 +61,19 @@ class DafnyVerificationStatusService(private val project: Project) : Disposable 
         val documents = openDocuments(project, descriptor, status.uri)
         if (documents.any { isOlderThan(status.version, it, documentVersion) }) return
         statuses[status.uri] = status
-        documents.forEach { document ->
-            removeIcons(document)
-            val markup = DocumentMarkupModel.forDocument(document, project, true)
-            status.verifiables
-                .filter { it.nameStart.line < document.lineCount }
-                .forEach { verifiable ->
-                    markup.addLineHighlighter(verifiable.nameStart.line, HighlighterLayer.FIRST, null).gutterIconRenderer =
-                        DafnyStatusIcon(status.uri, verifiable)
-                }
-        }
+        documents.forEach { draw(it, status) }
+    }
+
+    private fun draw(document: Document, status: DafnySymbolStatus?) {
+        removeIcons(document)
+        if (status == null) return
+        val markup = DocumentMarkupModel.forDocument(document, project, true)
+        status.verifiables
+            .filter { it.nameStart.line < document.lineCount }
+            .forEach { verifiable ->
+                markup.addLineHighlighter(verifiable.nameStart.line, HighlighterLayer.FIRST, null).gutterIconRenderer =
+                    DafnyStatusIcon(status.uri, verifiable)
+            }
     }
 
     @RequiresEdt
