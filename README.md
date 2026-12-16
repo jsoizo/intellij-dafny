@@ -24,6 +24,14 @@ When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny
 
 - Syntax, type, and verification errors in the editor.
   By default, Dafny verifies a file when you save it, not when you open or edit it.
+- An icon in the gutter next to each method name shows its verification state: not verified since the last change,
+  waiting, verifying, failed, or verified.
+- To verify one method without saving, click its gutter icon, or right-click in the method and choose
+  **Verify Dafny Method at Caret**. **Cancel Dafny Verification** in the same menu stops it.
+  Both menu items act on the nearest method whose name is at or above the caret.
+  Dafny does not verify a method again until you change the file.
+- Ghost code, which Dafny uses only for verification and does not compile, has its own color.
+  By default it looks like unused code. To change the color, open **Settings | Editor | Color Scheme | Dafny**.
 - Quick documentation on hover, **Go to Declaration**, **Find Usages**, code completion, the **Structure** view,
   **Rename**, **Reformat Code**, parameter info, and quick fixes.
 - Edits to `dfyconfig.toml` reach the server before you save them.
@@ -32,7 +40,8 @@ When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny
 The plugin needs Dafny 4. It uses the first `dafny` it finds on `PATH`.
 To use another Dafny, set its path in **Settings | Languages & Frameworks | Dafny**.
 The same page sets when Dafny verifies (on save, on change, or never), the number of cores, the verification time limit,
-and extra arguments for `dafny server`. These settings belong to the project and are not shared through version control.
+whether to highlight ghost code, and extra arguments for `dafny server`.
+These settings belong to the project and are not shared through version control.
 To share options with your team, put them in `dfyconfig.toml`.
 
 If Dafny is missing, is not version 4, or cannot run, or if the server stops unexpectedly, a banner at the top of the editor

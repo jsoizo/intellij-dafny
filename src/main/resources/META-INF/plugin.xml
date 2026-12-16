@@ -11,6 +11,9 @@
       <li>Spellchecking in comments</li>
       <li>Syntax, type, and verification errors from the Dafny language server.
         Dafny verifies a file when you save it by default.</li>
+      <li>The verification state of each method in the gutter.
+        Click an icon, or use <b>Verify Dafny Method at Caret</b>, to verify one method without saving</li>
+      <li>Ghost code highlighting, with a color you can change</li>
       <li>Quick documentation, Go to Declaration, Find Usages, completion, Structure, Rename, Reformat Code, parameter info,
         and quick fixes from the Dafny language server</li>
     </ul>
