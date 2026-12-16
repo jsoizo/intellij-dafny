@@ -1,5 +1,6 @@
 package io.github.jsoizo.intellij.dafny.lsp
 
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.ex.EditorEx
@@ -34,13 +35,52 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         assertEquals(listOf("y := x;"), ghostTexts())
     }
 
-    fun testReopeningTheFileShowsTheGhostColorOnce() {
+    fun testReopeningShowsGhostRangesThatArrivedWhileTheFileWasClosed() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
         highlighter.show(ghosts(GHOST_VAR))
+        FileEditorManager.getInstance(project).closeFile(file)
+        highlighter.show(ghosts(Range(Position(4, 2), Position(4, 9))))
+
+        myFixture.openFileInEditor(file)
+
+        assertEquals(listOf("y := x;"), ghostTexts(document))
+    }
+
+    fun testReopeningAfterDeletingTheGhostLineShowsNoGhostColor() {
+        myFixture.configureByText("a.dfy", GHOST_METHOD)
+        val file = myFixture.file.virtualFile
+        val document = myFixture.editor.document
+        highlighter.show(ghosts(GHOST_VAR))
+        WriteCommandAction.runWriteCommandAction(project) { document.deleteString(document.getLineStartOffset(3), document.getLineStartOffset(4)) }
 
         FileEditorManager.getInstance(project).closeFile(file)
+        myFixture.openFileInEditor(file)
+
+        assertEmpty(ghostTexts(document))
+    }
+
+    fun testReopeningAnEditedFileKeepsTheGhostColorOnTheMovedCode() {
+        myFixture.configureByText("a.dfy", GHOST_METHOD)
+        val file = myFixture.file.virtualFile
+        val document = myFixture.editor.document
+        highlighter.show(ghosts(GHOST_VAR))
+        WriteCommandAction.runWriteCommandAction(project) { document.insertString(document.text.indexOf("  ghost var"), "  y := x +\n") }
+
+        FileEditorManager.getInstance(project).closeFile(file)
+        myFixture.openFileInEditor(file)
+
+        assertEquals(listOf("ghost var g := x;"), ghostTexts(document))
+    }
+
+    fun testOpeningTheFileShowsGhostRangesThatArrivedWhileItWasClosed() {
+        myFixture.configureByText("a.dfy", GHOST_METHOD)
+        val file = myFixture.file.virtualFile
+        val document = myFixture.editor.document
+        FileEditorManager.getInstance(project).closeFile(file)
+        highlighter.show(ghosts(GHOST_VAR))
+
         myFixture.openFileInEditor(file)
 
         assertEquals(listOf("ghost var g := x;"), ghostTexts(document))
@@ -61,10 +101,10 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
         highlighter.show(ghosts(GHOST_VAR))
+        FileEditorManager.getInstance(project).closeFile(file)
         DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
-        FileEditorManager.getInstance(project).closeFile(file)
         myFixture.openFileInEditor(file)
 
         assertEmpty(ghostTexts(document))
