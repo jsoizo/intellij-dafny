@@ -11,6 +11,7 @@ class DafnySettingsTest : TestCase() {
             cores = 3,
             verificationTimeLimit = 0,
             extraArguments = "--allow-warnings",
+            ghostHighlighting = false,
         )
 
         val saved = XmlSerializer.serialize(state)

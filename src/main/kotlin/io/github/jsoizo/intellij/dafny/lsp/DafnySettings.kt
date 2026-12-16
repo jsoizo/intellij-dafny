@@ -22,6 +22,7 @@ internal data class DafnySettingsState(
     @Property val cores: Int? = null,
     @Property val verificationTimeLimit: Int? = null,
     @Property val extraArguments: String = "",
+    @Property val ghostHighlighting: Boolean = true,
 )
 
 @Service(Service.Level.PROJECT)
@@ -40,4 +41,5 @@ internal fun serverArguments(settings: DafnySettingsState): List<String> =
     listOf("server", "--verify-on", settings.verifyOn.argument) +
         settings.cores?.let { listOf("--cores", it.toString()) }.orEmpty() +
         settings.verificationTimeLimit?.let { listOf("--verification-time-limit", it.toString()) }.orEmpty() +
+        listOf("--notify-ghostness").takeIf { settings.ghostHighlighting }.orEmpty() +
         ParametersListUtil.parse(settings.extraArguments)

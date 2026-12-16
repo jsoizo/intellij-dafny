@@ -2,6 +2,7 @@ package io.github.jsoizo.intellij.dafny.highlighting
 
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors as Default
 import com.intellij.openapi.editor.HighlighterColors
+import com.intellij.openapi.editor.colors.CodeInsightColors
 import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.psi.TokenType
 import com.intellij.psi.tree.IElementType
@@ -35,6 +36,9 @@ enum class DafnyColor(val displayName: String, fallback: TextAttributesKey) {
 
     val key: TextAttributesKey = TextAttributesKey.createTextAttributesKey("DAFNY_$name", fallback)
 }
+
+val GHOST_CODE: TextAttributesKey =
+    TextAttributesKey.createTextAttributesKey("DAFNY_GHOST_CODE", CodeInsightColors.NOT_USED_ELEMENT_ATTRIBUTES)
 
 val TOKEN_COLORS: Map<IElementType, DafnyColor> = mapOf(
     T.KEYWORD to DafnyColor.KEYWORD,

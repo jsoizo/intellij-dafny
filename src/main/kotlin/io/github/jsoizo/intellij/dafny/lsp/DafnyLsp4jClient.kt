@@ -26,6 +26,12 @@ class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private val descr
         onEdt { DafnyVerificationStatusService.getInstance(project).show(status, ::documentVersion) }
     }
 
+    @JsonNotification("dafny/ghost/diagnostics")
+    fun ghostDiagnostics(params: GhostDiagnosticsParams) {
+        val ghosts = DafnyGhostRanges(ideUri(params.uri), params.version, params.diagnostics.map { it.range })
+        onEdt { DafnyGhostHighlighter.getInstance(project).show(ghosts, ::documentVersion) }
+    }
+
     // lsp4j logs a warning for every notification that has no handler.
     @JsonNotification("dafny/compilation/status")
     fun compilationStatus(params: JsonElement) = Unit
@@ -50,3 +56,7 @@ class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private val descr
 class SymbolStatusParams(val uri: String, val version: Int?, val namedVerifiables: List<NamedVerifiable>)
 
 class NamedVerifiable(val nameRange: Range, val status: Int)
+
+class GhostDiagnosticsParams(val uri: String, val version: Int?, val diagnostics: List<GhostDiagnostic>)
+
+class GhostDiagnostic(val range: Range)

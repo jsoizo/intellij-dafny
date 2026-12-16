@@ -23,6 +23,7 @@ module Demo {
     var s: string := "tab\t" + @"verbatim ""quote""";
     var ok := c !in s && this != null && true;
     m := a[0];
+    <ghost>ghost var first := m;</ghost>
     for i := 1 to a.Length { m := if a[i] > m then a[i] else m; }
     assert m >= a[0]; $
   }

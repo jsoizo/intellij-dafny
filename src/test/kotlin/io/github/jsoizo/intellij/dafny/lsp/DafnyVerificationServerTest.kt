@@ -13,6 +13,7 @@ import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.platform.lsp.api.LspServerNotificationsHandler
 import com.intellij.testFramework.EdtTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import io.github.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams
 import org.eclipse.lsp4j.ApplyWorkspaceEditResponse
 import org.eclipse.lsp4j.ConfigurationParams
@@ -120,6 +121,21 @@ class DafnyVerificationServerTest : BasePlatformTestCase() {
         val started = (server as DafnyLanguageServer).verifySymbol(TextDocumentPositionParams(TextDocumentIdentifier(file.uri), Position(3, 2)))
 
         assertFalse(started.get(1, TimeUnit.MINUTES))
+    }
+
+    fun testAGhostVariableIsMarkedAsGhostCode() {
+        startServer()
+        val file = openInEditor("ghost.dfy", "method M(x: int) returns (y: int)\n{\n  ghost var g := x;\n  y := x;\n}\n")
+
+        val ghostLines = await("the ghost ranges") {
+            EdtTestUtil.runInEdtAndGet<List<Int>, Throwable> {
+                val document = FileDocumentManager.getInstance().getDocument(file)!!
+                DocumentMarkupModel.forDocument(document, project, true).allHighlighters
+                    .filter { it.textAttributesKey == GHOST_CODE }
+                    .map { document.getLineNumber(it.startOffset) }
+            }.takeIf { it.isNotEmpty() }
+        }
+        assertEquals(listOf(2), ghostLines)
     }
 
     private fun awaitEveryMethodStale(file: VirtualFile) = await("every method to be stale after opening") {
