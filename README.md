@@ -22,9 +22,9 @@ The plugin does not support verification, error reporting, code completion, navi
 
 ## Compatibility
 
-The plugin requires an IntelliJ-based IDE, version 2025.3 (build 253) or later.
+The plugin requires IntelliJ IDEA 2026.1.4 or later.
 It is tested only in IntelliJ IDEA.
-It depends only on the IntelliJ Platform, so other IntelliJ-based IDEs should also work.
+It depends only on the IntelliJ Platform, so other IntelliJ-based IDEs should also work if their build is 261.26222 or later (see **Help | About**).
 
 ## Installation
 
@@ -43,15 +43,15 @@ Report bugs and feature requests in [GitHub Issues](https://github.com/jsoizo/in
 ## Development
 
 You need JDK 21 to run Gradle.
-Gradle downloads IntelliJ IDEA 2025.3 on the first build and compiles and tests the plugin against it.
+Gradle downloads IntelliJ IDEA 2026.1.4 on the first build and compiles and tests the plugin against it.
 
 ### Build and run
 
 ```sh
 ./gradlew test            # lexer and editor tests
 ./gradlew buildPlugin     # plugin ZIP in build/distributions/
-./gradlew verifyPlugin    # Plugin Verifier against 2025.3 and the local IDE
-./gradlew runIde          # sandbox IntelliJ IDEA 2025.3 with the plugin installed
+./gradlew verifyPlugin    # Plugin Verifier against 2026.1.4 and the local IDE
+./gradlew runIde          # sandbox IntelliJ IDEA 2026.1.4 with the plugin installed
 ./gradlew runIdeLocal     # sandbox of the local IDE (only if Gradle finds one)
 ```
 
@@ -61,7 +61,8 @@ The sandbox IDE cannot reload this plugin, and a second `runIde` hands its work 
 Close the sandbox IDE before you run `runIde` again.
 
 `runIdeLocal` exists only when Gradle finds a local IntelliJ IDEA installation.
-Without one, `verifyPlugin` checks only against 2025.3.
+Without one, `verifyPlugin` checks only against 2026.1.4.
+The local IDE must be 2026.1.4 or later, or it does not load the plugin.
 The default path is `/Applications/IntelliJ IDEA.app`.
 To use another path, pass `-PlocalIdePath=/path/to/IDE` or set `localIdePath` in `~/.gradle/gradle.properties`.
 

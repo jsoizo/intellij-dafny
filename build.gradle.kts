@@ -24,6 +24,11 @@ val localIde = file(providers.gradleProperty("localIdePath").getOrElse("/Applica
     .takeIf { it.exists() }
 val runIdeLocalName = "runIdeLocal"
 
+val compileTargetBranchAndBuild = provider {
+    val (branch, build) = intellijPlatform.productInfo.buildNumber.split('.')
+    "$branch.$build"
+}
+
 dependencyLocking {
     lockAllConfigurations()
 }
@@ -42,7 +47,7 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        intellijIdea(libs.versions.intellijIdea)
+        intellijIdea(libs.versions.lowestSupportedIntellijIdea)
         testFramework(TestFrameworkType.Platform)
         pluginVerifier()
     }
@@ -72,14 +77,13 @@ sourceSets.main {
 intellijPlatform {
     pluginConfiguration {
         ideaVersion {
-            // "2025.3" -> "253": the lowest supported build is the one we compile against.
-            sinceBuild = libs.versions.intellijIdea.map { it.split(".").let { (year, release) -> year.takeLast(2) + release } }
+            sinceBuild = compileTargetBranchAndBuild
             untilBuild = provider { null }
         }
     }
     pluginVerification {
         ides {
-            create(IntelliJPlatformType.IntellijIdea, libs.versions.intellijIdea)
+            create(IntelliJPlatformType.IntellijIdea, libs.versions.lowestSupportedIntellijIdea)
             localIde?.let { local(it) }
         }
     }
