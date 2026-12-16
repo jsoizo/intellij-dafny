@@ -9,7 +9,7 @@ import com.intellij.platform.lsp.api.LspServerNotificationsHandler
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification
 
-class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private val descriptor: LspClientDescriptor) : Lsp4jClient(handler) {
+internal class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private val descriptor: LspClientDescriptor) : Lsp4jClient(handler) {
     private val project: Project = descriptor.project
 
     @JsonNotification("dafny/textDocument/symbolStatus")
@@ -45,10 +45,10 @@ class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private val descr
     private fun onEdt(action: () -> Unit) = ApplicationManager.getApplication().invokeLater(action, project.disposed)
 }
 
-class SymbolStatusParams(val uri: String, val namedVerifiables: List<NamedVerifiable>)
+internal class SymbolStatusParams(val uri: String, val namedVerifiables: List<NamedVerifiable>)
 
-class NamedVerifiable(val nameRange: Range, val status: Int)
+internal class NamedVerifiable(val nameRange: Range, val status: Int)
 
-class GhostDiagnosticsParams(val uri: String, val diagnostics: List<GhostDiagnostic>)
+internal class GhostDiagnosticsParams(val uri: String, val diagnostics: List<GhostDiagnostic>)
 
-class GhostDiagnostic(val range: Range)
+internal class GhostDiagnostic(val range: Range)

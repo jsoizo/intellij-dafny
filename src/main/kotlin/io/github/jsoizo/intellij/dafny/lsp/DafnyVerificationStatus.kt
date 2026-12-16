@@ -22,7 +22,7 @@ import com.intellij.util.concurrency.annotations.RequiresEdt
 import org.eclipse.lsp4j.Position
 import javax.swing.Icon
 
-enum class DafnyVerificationStatus(private val code: Int, val icon: Icon, val tooltip: String) {
+internal enum class DafnyVerificationStatus(private val code: Int, val icon: Icon, val tooltip: String) {
     STALE(0, AllIcons.RunConfigurations.TestNotRan, "Not verified since the last change"),
     QUEUED(1, AllIcons.RunConfigurations.TestPaused, "Waiting to be verified"),
     RUNNING(2, AnimatedIcon.Default.INSTANCE, "Verifying"),
@@ -35,12 +35,12 @@ enum class DafnyVerificationStatus(private val code: Int, val icon: Icon, val to
     }
 }
 
-data class DafnyVerifiable(val nameStart: Position, val status: DafnyVerificationStatus)
+internal data class DafnyVerifiable(val nameStart: Position, val status: DafnyVerificationStatus)
 
-data class DafnySymbolStatus(val uri: String, val verifiables: List<DafnyVerifiable>)
+internal data class DafnySymbolStatus(val uri: String, val verifiables: List<DafnyVerifiable>)
 
 @Service(Service.Level.PROJECT)
-class DafnyVerificationStatusService(private val project: Project) : Disposable {
+internal class DafnyVerificationStatusService(private val project: Project) : Disposable {
     private val descriptor = DafnyLspClientDescriptor(project)
 
     // Dafny sends a status only when it changes, so every status is kept in arrival order, even one older than the document.
@@ -97,7 +97,7 @@ class DafnyVerificationStatusService(private val project: Project) : Disposable 
     }
 }
 
-data class DafnyStatusIcon(val uri: String, val verifiable: DafnyVerifiable) : GutterIconRenderer() {
+internal data class DafnyStatusIcon(val uri: String, val verifiable: DafnyVerifiable) : GutterIconRenderer() {
     override fun getIcon(): Icon = verifiable.status.icon
 
     override fun getTooltipText(): String = verifiable.status.tooltip
@@ -109,11 +109,11 @@ data class DafnyStatusIcon(val uri: String, val verifiable: DafnyVerifiable) : G
     }
 }
 
-fun openDocuments(project: Project, descriptor: DafnyLspClientDescriptor, uri: String): List<Document> =
+internal fun openDocuments(project: Project, descriptor: DafnyLspClientDescriptor, uri: String): List<Document> =
     FileEditorManager.getInstance(project).openFiles
         .filter { descriptor.getFileUri(it) == uri }
         .mapNotNull { FileDocumentManager.getInstance().getCachedDocument(it) }
 
-fun MarkupModel.removeHighlighters(predicate: (RangeHighlighter) -> Boolean) {
+internal fun MarkupModel.removeHighlighters(predicate: (RangeHighlighter) -> Boolean) {
     allHighlighters.filter(predicate).forEach(::removeHighlighter)
 }

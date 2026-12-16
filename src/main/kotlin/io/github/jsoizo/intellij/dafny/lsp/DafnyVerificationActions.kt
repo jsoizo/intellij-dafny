@@ -17,7 +17,7 @@ import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.eclipse.lsp4j.services.LanguageServer
 import java.util.concurrent.CompletableFuture
 
-interface DafnyLanguageServer : LanguageServer {
+internal interface DafnyLanguageServer : LanguageServer {
     @JsonRequest("dafny/textDocument/verifySymbol")
     fun verifySymbol(params: TextDocumentPositionParams): CompletableFuture<Boolean>
 
@@ -25,9 +25,9 @@ interface DafnyLanguageServer : LanguageServer {
     fun cancelVerifySymbol(params: TextDocumentPositionParams): CompletableFuture<Boolean>
 }
 
-typealias DafnySymbolRequest = DafnyLanguageServer.(TextDocumentPositionParams) -> CompletableFuture<Boolean>
+internal typealias DafnySymbolRequest = DafnyLanguageServer.(TextDocumentPositionParams) -> CompletableFuture<Boolean>
 
-fun sendSymbolRequest(project: Project, uri: String, position: Position, request: DafnySymbolRequest) {
+internal fun sendSymbolRequest(project: Project, uri: String, position: Position, request: DafnySymbolRequest) {
     val client = LspClientManager.getInstance(project).getClients(DafnyLspIntegrationProvider::class.java).firstOrNull() ?: return
     val params = TextDocumentPositionParams(TextDocumentIdentifier(uri), position)
     ApplicationManager.getApplication().executeOnPooledThread {
@@ -36,14 +36,14 @@ fun sendSymbolRequest(project: Project, uri: String, position: Position, request
 }
 
 @RequiresEdt
-fun methodAtCaret(project: Project, editor: Editor, file: VirtualFile): DafnyVerifiable? {
+internal fun methodAtCaret(project: Project, editor: Editor, file: VirtualFile): DafnyVerifiable? {
     val caretLine = editor.caretModel.logicalPosition.line
     return DafnyVerificationStatusService.getInstance(project).verifiables(file)
         .filter { it.nameStart.line <= caretLine }
         .maxWithOrNull(compareBy({ it.nameStart.line }, { it.nameStart.character }))
 }
 
-sealed class DafnyMethodAtCaretAction(private val request: DafnySymbolRequest) : DumbAwareAction() {
+internal sealed class DafnyMethodAtCaretAction(private val request: DafnySymbolRequest) : DumbAwareAction() {
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
 
     override fun update(e: AnActionEvent) {
@@ -67,6 +67,6 @@ sealed class DafnyMethodAtCaretAction(private val request: DafnySymbolRequest) :
     }
 }
 
-class DafnyVerifyMethodAction : DafnyMethodAtCaretAction(DafnyLanguageServer::verifySymbol)
+internal class DafnyVerifyMethodAction : DafnyMethodAtCaretAction(DafnyLanguageServer::verifySymbol)
 
-class DafnyCancelVerificationAction : DafnyMethodAtCaretAction(DafnyLanguageServer::cancelVerifySymbol)
+internal class DafnyCancelVerificationAction : DafnyMethodAtCaretAction(DafnyLanguageServer::cancelVerifySymbol)

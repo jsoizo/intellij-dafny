@@ -17,10 +17,10 @@ import io.github.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
 
-data class DafnyGhostRanges(val uri: String, val ranges: List<Range>)
+internal data class DafnyGhostRanges(val uri: String, val ranges: List<Range>)
 
 @Service(Service.Level.PROJECT)
-class DafnyGhostHighlighter(private val project: Project) : Disposable {
+internal class DafnyGhostHighlighter(private val project: Project) : Disposable {
     private val descriptor = DafnyLspClientDescriptor(project)
     private val rangesByUri = mutableMapOf<String, List<Range>>()
 
