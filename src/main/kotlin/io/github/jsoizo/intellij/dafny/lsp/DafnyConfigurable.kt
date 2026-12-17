@@ -11,6 +11,7 @@ import com.intellij.ui.dsl.builder.COLUMNS_SHORT
 import com.intellij.ui.dsl.builder.Cell
 import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.bindItem
+import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
@@ -51,6 +52,11 @@ internal class DafnyConfigurable(private val project: Project) : BoundConfigurab
                     minimum = 0,
                 )
                     .comment("In seconds. 0 means no limit. Leave empty to use the server default.")
+            }
+            row {
+                checkBox("Highlight ghost code")
+                    .bindSelected({ settings.state.ghostHighlighting }, { value -> settings.update { it.copy(ghostHighlighting = value) } })
+                    .comment("Marks statements that exist only for verification. Adds <code>--notify-ghostness</code> to the server command line.")
             }
             row("Extra arguments:") {
                 expandableTextField()

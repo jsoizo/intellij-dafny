@@ -3,8 +3,12 @@ package io.github.jsoizo.intellij.dafny.lsp
 import junit.framework.TestCase
 
 class DafnyServerArgumentsTest : TestCase() {
-    fun testDefaultsLeaveEverythingButVerificationTimingToTheServer() {
-        assertEquals(listOf("server", "--verify-on", "Save"), serverArguments(DafnySettingsState()))
+    fun testDefaultsLeaveEverythingButVerificationTimingAndGhostsToTheServer() {
+        assertEquals(listOf("server", "--verify-on", "Save", "--notify-ghostness"), serverArguments(DafnySettingsState()))
+    }
+
+    fun testGhostNotificationsAreRequestedOnlyWhileGhostHighlightingIsOn() {
+        assertEquals(listOf("server", "--verify-on", "Save"), serverArguments(DafnySettingsState(ghostHighlighting = false)))
     }
 
     fun testEverySettingBecomesAnArgument() {
@@ -21,6 +25,7 @@ class DafnyServerArgumentsTest : TestCase() {
                 "--verify-on", "Never",
                 "--cores", "2",
                 "--verification-time-limit", "0",
+                "--notify-ghostness",
                 "--log-location", "/tmp/dafny logs",
                 "--notify-line-verification-status",
             ),
@@ -30,7 +35,7 @@ class DafnyServerArgumentsTest : TestCase() {
 
     fun testVerifyOnChange() {
         assertEquals(
-            listOf("server", "--verify-on", "Change"),
+            listOf("server", "--verify-on", "Change", "--notify-ghostness"),
             serverArguments(DafnySettingsState(verifyOn = DafnyVerifyOn.CHANGE)),
         )
     }

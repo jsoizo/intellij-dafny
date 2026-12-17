@@ -36,6 +36,8 @@ enum class DafnyColor(val displayName: String, fallback: TextAttributesKey) {
     val key: TextAttributesKey = TextAttributesKey.createTextAttributesKey("DAFNY_$name", fallback)
 }
 
+internal val GHOST_CODE: TextAttributesKey = TextAttributesKey.createTextAttributesKey("DAFNY_GHOST_CODE")
+
 val TOKEN_COLORS: Map<IElementType, DafnyColor> = mapOf(
     T.KEYWORD to DafnyColor.KEYWORD,
     T.SPEC_KEYWORD to DafnyColor.SPEC_KEYWORD,
