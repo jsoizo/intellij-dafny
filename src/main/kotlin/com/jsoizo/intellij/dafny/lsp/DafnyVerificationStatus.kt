@@ -37,6 +37,9 @@ internal enum class DafnyVerificationStatus(private val code: Int, val icon: Ico
 
 internal data class DafnyVerifiable(val nameStart: Position, val status: DafnyVerificationStatus)
 
+private fun DafnyVerifiable.withoutPendingRun(): DafnyVerifiable =
+    if (status == DafnyVerificationStatus.QUEUED || status == DafnyVerificationStatus.RUNNING) copy(status = DafnyVerificationStatus.STALE) else this
+
 internal data class DafnySymbolStatus(val uri: String, val verifiables: List<DafnyVerifiable>)
 
 @Service(Service.Level.PROJECT)
@@ -45,6 +48,9 @@ internal class DafnyVerificationStatusService(private val project: Project) : Di
 
     // Dafny sends a status only when it changes, so every status is kept in arrival order, even one older than the document.
     private val statuses = mutableMapOf<String, DafnySymbolStatus>()
+
+    // Dafny verifies nothing in a version it cannot parse or resolve, yet it may still report an earlier version's methods as queued or running.
+    private val failedCompilations = mutableSetOf<String>()
 
     init {
         project.messageBus.connect(this).subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
@@ -62,15 +68,22 @@ internal class DafnyVerificationStatusService(private val project: Project) : Di
         openDocuments(project, descriptor, status.uri).forEach { draw(it, status) }
     }
 
+    @RequiresEdt
+    fun showCompilation(uri: String, failed: Boolean) {
+        val changed = if (failed) failedCompilations.add(uri) else failedCompilations.remove(uri)
+        if (changed) openDocuments(project, descriptor, uri).forEach { draw(it, statuses[uri]) }
+    }
+
     private fun draw(document: Document, status: DafnySymbolStatus?) {
         removeIcons(document)
         if (status == null) return
+        val failed = status.uri in failedCompilations
         val markup = DocumentMarkupModel.forDocument(document, project, true)
         status.verifiables
             .filter { it.nameStart.line < document.lineCount }
             .forEach { verifiable ->
                 markup.addLineHighlighter(verifiable.nameStart.line, HighlighterLayer.FIRST, null).gutterIconRenderer =
-                    DafnyStatusIcon(status.uri, verifiable)
+                    DafnyStatusIcon(status.uri, if (failed) verifiable.withoutPendingRun() else verifiable)
             }
     }
 
@@ -81,6 +94,7 @@ internal class DafnyVerificationStatusService(private val project: Project) : Di
     @RequiresEdt
     fun clear() {
         statuses.clear()
+        failedCompilations.clear()
         FileEditorManager.getInstance(project).openFiles
             .mapNotNull { FileDocumentManager.getInstance().getCachedDocument(it) }
             .forEach(::removeIcons)

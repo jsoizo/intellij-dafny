@@ -11,6 +11,14 @@ import org.eclipse.lsp4j.Position
 class DafnyVerificationStatusTest : BasePlatformTestCase() {
     private val service get() = DafnyVerificationStatusService.getInstance(project)
 
+    override fun tearDown() {
+        try {
+            service.clear()
+        } finally {
+            super.tearDown()
+        }
+    }
+
     fun testEachMethodGetsTheIconAndTooltipOfItsStatusOnItsNameLine() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
 
@@ -83,6 +91,51 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         assertEquals(listOf(0 to DafnyVerificationStatus.CORRECT.icon), icons)
     }
 
+    fun testAFailedCompilationShowsQueuedAndRunningMethodsAsStale() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.show(status(ABS to DafnyVerificationStatus.RUNNING, GOOD to DafnyVerificationStatus.CORRECT))
+
+        service.showCompilation(uri(), failed = true)
+
+        assertEquals(
+            mapOf(0 to DafnyVerificationStatus.STALE.icon, 6 to DafnyVerificationStatus.CORRECT.icon),
+            gutterMarks().mapValues { it.value.icon },
+        )
+    }
+
+    fun testAStatusThatArrivesAfterAFailedCompilationShowsQueuedAndRunningMethodsAsStale() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.showCompilation(uri(), failed = true)
+
+        service.show(status(ABS to DafnyVerificationStatus.QUEUED, GOOD to DafnyVerificationStatus.ERROR))
+
+        assertEquals(
+            mapOf(0 to DafnyVerificationStatus.STALE.icon, 6 to DafnyVerificationStatus.ERROR.icon),
+            gutterMarks().mapValues { it.value.icon },
+        )
+    }
+
+    fun testASucceededCompilationShowsRunningMethodsAgain() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.show(status(ABS to DafnyVerificationStatus.RUNNING))
+        service.showCompilation(uri(), failed = true)
+
+        service.showCompilation(uri(), failed = false)
+
+        assertEquals(mapOf(0 to DafnyVerificationStatus.RUNNING.icon), gutterMarks().mapValues { it.value.icon })
+    }
+
+    fun testStoppingTheServerForgetsAFailedCompilation() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        service.showCompilation(uri(), failed = true)
+        DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+
+        service.show(status(ABS to DafnyVerificationStatus.RUNNING))
+
+        assertEquals(mapOf(0 to DafnyVerificationStatus.RUNNING.icon), gutterMarks().mapValues { it.value.icon })
+    }
+
     fun testStoppingTheServerRemovesTheIcons() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
         service.show(status(ABS to DafnyVerificationStatus.CORRECT))
@@ -94,8 +147,10 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         assertEmpty(service.verifiables(myFixture.file.virtualFile))
     }
 
+    private fun uri() = DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile)
+
     private fun status(vararg verifiables: Pair<Position, DafnyVerificationStatus>) = DafnySymbolStatus(
-        DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile),
+        uri(),
         verifiables.map { (start, status) -> DafnyVerifiable(start, status) },
     )
 
