@@ -1,23 +1,23 @@
 <idea-plugin>
     <extensions defaultExtensionNs="com.intellij">
-        <platform.lsp.integrationProvider implementation="io.github.jsoizo.intellij.dafny.lsp.DafnyLspIntegrationProvider"/>
+        <platform.lsp.integrationProvider implementation="com.jsoizo.intellij.dafny.lsp.DafnyLspIntegrationProvider"/>
         <projectConfigurable
                 parentId="language"
-                id="io.github.jsoizo.dafny.settings"
+                id="com.jsoizo.dafny.settings"
                 displayName="Dafny"
-                instance="io.github.jsoizo.intellij.dafny.lsp.DafnyConfigurable"
+                instance="com.jsoizo.intellij.dafny.lsp.DafnyConfigurable"
                 nonDefaultProject="true"/>
-        <editorNotificationProvider implementation="io.github.jsoizo.intellij.dafny.lsp.DafnyEditorNotificationProvider"/>
+        <editorNotificationProvider implementation="com.jsoizo.intellij.dafny.lsp.DafnyEditorNotificationProvider"/>
     </extensions>
     <actions>
         <action id="Dafny.VerifyMethodAtCaret"
-                class="io.github.jsoizo.intellij.dafny.lsp.DafnyVerifyMethodAction"
+                class="com.jsoizo.intellij.dafny.lsp.DafnyVerifyMethodAction"
                 text="Verify Dafny Method at Caret"
                 description="Ask the Dafny language server to verify the method that starts at or above the caret">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
         <action id="Dafny.CancelVerification"
-                class="io.github.jsoizo.intellij.dafny.lsp.DafnyCancelVerificationAction"
+                class="com.jsoizo.intellij.dafny.lsp.DafnyCancelVerificationAction"
                 text="Cancel Dafny Verification"
                 description="Ask the Dafny language server to stop verifying the method that starts at or above the caret">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>

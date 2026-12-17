@@ -16,7 +16,7 @@ plugins {
     alias(libs.plugins.intellijPlatform.grammarkit)
 }
 
-group = "io.github.jsoizo"
+group = "com.jsoizo"
 version = "0.1.0"
 
 // Optional: CI and other machines may have no local IDE, so the tasks that use it exist only when it does.
