@@ -29,10 +29,14 @@ internal class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private 
         onEdt { DafnyGhostHighlighter.getInstance(project).show(ghosts) }
     }
 
-    // lsp4j logs a warning for every notification that has no handler.
     @JsonNotification("dafny/compilation/status")
-    fun compilationStatus(params: JsonElement) = Unit
+    fun compilationStatus(params: CompilationStatusParams) {
+        val uri = ideUri(params.uri)
+        val failed = compilationFailed(params.status) ?: return
+        onEdt { DafnyVerificationStatusService.getInstance(project).showCompilation(uri, failed) }
+    }
 
+    // lsp4j logs a warning for every notification that has no handler.
     @JsonNotification("serverStarted")
     fun serverStarted(params: JsonElement) = Unit
 
@@ -43,6 +47,15 @@ internal class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private 
     private fun ideUri(uri: String): String = descriptor.findFileByUri(uri)?.let(descriptor::getFileUri) ?: uri
 
     private fun onEdt(action: () -> Unit) = ApplicationManager.getApplication().invokeLater(action, project.disposed)
+}
+
+internal class CompilationStatusParams(val uri: String, val status: String)
+
+// Parsing and ResolutionStarted only report progress, so they leave the last outcome in place.
+internal fun compilationFailed(status: String): Boolean? = when (status) {
+    "ParsingFailed", "ResolutionFailed", "InternalException" -> true
+    "ResolutionSucceeded" -> false
+    else -> null
 }
 
 internal class SymbolStatusParams(val uri: String, val namedVerifiables: List<NamedVerifiable>)

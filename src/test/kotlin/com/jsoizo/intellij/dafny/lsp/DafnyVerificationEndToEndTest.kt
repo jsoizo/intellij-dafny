@@ -2,6 +2,7 @@ package com.jsoizo.intellij.dafny.lsp
 
 import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.LogicalPosition
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -178,6 +179,32 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
         }
     }
 
+    fun testABrokenEditOnTheSameLineStopsTheRunningIcon() =
+        assertABrokenEditStopsTheRunningIcon { it.insertString(it.getLineStartOffset(4), "^") }
+
+    fun testABrokenEditThatMovesTheMethodsBelowStopsTheRunningIcon() =
+        assertABrokenEditStopsTheRunningIcon { it.insertString(it.getLineStartOffset(5), "^\n") }
+
+    private fun assertABrokenEditStopsTheRunningIcon(edit: (Document) -> Unit) {
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.configureByText("slow.dfy", SLOW_AND_GOOD) }
+        await("every method to be stale after opening") {
+            gutterIcons().takeIf { it == mapOf(0 to DafnyVerificationStatus.STALE.icon, 6 to DafnyVerificationStatus.STALE.icon) }
+        }
+        EdtTestUtil.runInEdtAndWait<Throwable> {
+            myFixture.editor.caretModel.moveToLogicalPosition(LogicalPosition(3, 0))
+            myFixture.testAction(DafnyVerifyMethodAction())
+        }
+        await("NoCubeSum to be verified") { gutterIcons()[0]?.takeIf { it == DafnyVerificationStatus.RUNNING.icon } }
+
+        EdtTestUtil.runInEdtAndWait<Throwable> {
+            WriteCommandAction.runWriteCommandAction(project) { edit(myFixture.editor.document) }
+        }
+
+        await("NoCubeSum to stop being verified", seconds = 10) { gutterIcons()[0]?.takeIf { it == DafnyVerificationStatus.STALE.icon } }
+        Thread.sleep(1500)
+        assertEquals(DafnyVerificationStatus.STALE.icon, gutterIcons()[0])
+    }
+
     private fun addGhostVariable(name: String) = EdtTestUtil.runInEdtAndWait<Throwable> {
         WriteCommandAction.runWriteCommandAction(project) {
             val document = myFixture.editor.document
@@ -201,8 +228,8 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
         gutterMarksByLine(project, myFixture.editor.document).mapValues { it.value.icon }
     }
 
-    private fun <T : Any> await(what: String, probe: () -> T?): T {
-        val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2)
+    private fun <T : Any> await(what: String, seconds: Long = 120, probe: () -> T?): T {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
         while (System.nanoTime() < deadline) {
             probe()?.let { return it }
             Thread.sleep(50)
@@ -215,6 +242,20 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
             method M(x: int) returns (y: int)
             {
               ghost var g := x;
+              y := x;
+            }
+        """.trimIndent()
+
+        val SLOW_AND_GOOD = """
+            method NoCubeSum(x: int, y: int, z: int)
+              requires x > 0 && y > 0 && z > 0
+              ensures x*x*x + y*y*y != z*z*z
+            {
+            }
+
+            method Good(x: int) returns (y: int)
+              ensures y == x
+            {
               y := x;
             }
         """.trimIndent()
