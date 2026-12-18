@@ -31,14 +31,14 @@ class DafnyProjectConfigurationProducerTest : BasePlatformTestCase() {
         }
     }
 
-    fun testProjectConfigContextProducesVerifyBuildAndRunConfigurations() {
+    fun testProjectConfigContextProducesVerifyBuildRunAndTestConfigurations() {
         val directory = tempDirectory("dafny-project-producer")
         val configFile = psiFile(write(directory.resolve("project/${DAFNY_PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n"))
 
         val configurations = projectConfigurations(configFile)
 
         assertEquals(
-            setOf(DafnyOperation.VERIFY, DafnyOperation.BUILD, DafnyOperation.RUN),
+            setOf(DafnyOperation.VERIFY, DafnyOperation.BUILD, DafnyOperation.RUN, DafnyOperation.TEST),
             configurations.keys,
         )
         for ((operation, configuration) in configurations) {
@@ -68,6 +68,7 @@ class DafnyProjectConfigurationProducerTest : BasePlatformTestCase() {
             DafnyOperation.VERIFY to DafnyProjectVerifyConfigurationProducer(),
             DafnyOperation.BUILD to DafnyProjectBuildConfigurationProducer(),
             DafnyOperation.RUN to DafnyProjectRunConfigurationProducer(),
+            DafnyOperation.TEST to DafnyProjectTestConfigurationProducer(),
         )
 
         for ((producerOperation, producer) in producers) {
@@ -105,6 +106,54 @@ class DafnyProjectConfigurationProducerTest : BasePlatformTestCase() {
         assertFalse(DafnyProjectVerifyConfigurationProducer().isConfigurationFromContext(run, context))
         assertFalse(DafnyProjectBuildConfigurationProducer().isConfigurationFromContext(run, context))
         assertFalse(DafnyProjectRunConfigurationProducer().isConfigurationFromContext(run, context))
+        assertFalse(DafnyProjectTestConfigurationProducer().isConfigurationFromContext(run, context))
+        assertFalse(DafnyFileTestConfigurationProducer().isConfigurationFromContext(run, context))
+    }
+
+    fun testSourceFileTestProducerOnlyProducesAndMatchesAllTestsForFilesWithTests() {
+        val directory = tempDirectory("dafny-source-test-producer")
+        val source = psiFile(write(directory.resolve("Hello World.dfy"), "method {:test} TestHello() {}\n"))
+        val context = ConfigurationContext(source)
+
+        val testConfigurations = ConfigurationContext(source).configurationsFromContext.orEmpty()
+            .mapNotNull { it.configuration as? DafnyRunConfiguration }
+            .filter { it.operation == DafnyOperation.TEST }
+        assertEquals(1, testConfigurations.size)
+        val test = testConfigurations.single()
+        assertEquals(source.virtualFile.path, test.filePath)
+        assertEquals("", test.testMethod)
+        assertEquals("Test Hello World", test.name)
+        test.checkConfiguration()
+
+        val producer = DafnyFileTestConfigurationProducer()
+        assertTrue(producer.isConfigurationFromContext(test, context))
+        assertFalse(
+            producer.isConfigurationFromContext(
+                configuration().apply {
+                    filePath = source.virtualFile.path
+                    operation = DafnyOperation.TEST
+                    testMethod = "TestHello"
+                },
+                context,
+            ),
+        )
+        assertFalse(
+            producer.isConfigurationFromContext(
+                configuration().apply {
+                    filePath = source.virtualFile.path
+                    operation = DafnyOperation.RUN
+                },
+                context,
+            ),
+        )
+
+        val plain = psiFile(write(directory.resolve("Plain.dfy"), "method Main() {}\n"))
+        val plainContext = ConfigurationContext(plain)
+        assertFalse(producer.isConfigurationFromContext(test, plainContext))
+        assertTrue(
+            ConfigurationContext(plain).configurationsFromContext.orEmpty()
+                .none { (it.configuration as? DafnyRunConfiguration)?.operation == DafnyOperation.TEST },
+        )
     }
 
     fun testNonProjectTomlIsRejectedByValidation() {

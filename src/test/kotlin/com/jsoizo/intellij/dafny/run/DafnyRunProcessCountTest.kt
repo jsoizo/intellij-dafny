@@ -35,7 +35,7 @@ class DafnyRunProcessCountTest : BasePlatformTestCase() {
         val projectContext = ConfigurationContext(configFile)
         val projectConfigurations = projectContext.configurationsFromContext.orEmpty()
             .mapNotNull { it.configuration as? DafnyRunConfiguration }
-        assertEquals(3, projectConfigurations.size)
+        assertEquals(4, projectConfigurations.size)
         val sourceContext = ConfigurationContext(sourceFile)
         val sourceConfigurations = sourceContext.configurationsFromContext.orEmpty()
             .mapNotNull { it.configuration as? DafnyRunConfiguration }
@@ -45,6 +45,7 @@ class DafnyRunProcessCountTest : BasePlatformTestCase() {
             DafnyOperation.VERIFY to DafnyProjectVerifyConfigurationProducer(),
             DafnyOperation.BUILD to DafnyProjectBuildConfigurationProducer(),
             DafnyOperation.RUN to DafnyProjectRunConfigurationProducer(),
+            DafnyOperation.TEST to DafnyProjectTestConfigurationProducer(),
         )
         for (configuration in projectConfigurations) {
             configuration.checkConfiguration()

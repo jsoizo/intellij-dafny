@@ -62,8 +62,12 @@
                 implementation="com.jsoizo.intellij.dafny.editor.DafnyEnterAfterUnmatchedBraceHandler"/>
         <configurationType implementation="com.jsoizo.intellij.dafny.run.DafnyRunConfigurationType"/>
         <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyRunConfigurationProducer"/>
+        <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyFileTestConfigurationProducer"/>
         <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyProjectVerifyConfigurationProducer"/>
         <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyProjectBuildConfigurationProducer"/>
         <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyProjectRunConfigurationProducer"/>
+        <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyProjectTestConfigurationProducer"/>
+        <runLineMarkerContributor language="Dafny"
+                implementationClass="com.jsoizo.intellij.dafny.run.DafnyRunLineMarkerContributor"/>
     </extensions>
 </idea-plugin>

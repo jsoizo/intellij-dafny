@@ -40,3 +40,5 @@ internal class DafnyProjectVerifyConfigurationProducer : DafnyProjectConfigurati
 internal class DafnyProjectBuildConfigurationProducer : DafnyProjectConfigurationProducer(DafnyOperation.BUILD)
 
 internal class DafnyProjectRunConfigurationProducer : DafnyProjectConfigurationProducer(DafnyOperation.RUN)
+
+internal class DafnyProjectTestConfigurationProducer : DafnyProjectConfigurationProducer(DafnyOperation.TEST)
