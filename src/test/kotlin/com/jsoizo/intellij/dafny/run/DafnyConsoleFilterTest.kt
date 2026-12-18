@@ -1,14 +1,20 @@
 package com.jsoizo.intellij.dafny.run
 
+import com.intellij.execution.filters.Filter
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.LightVirtualFile
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.jsoizo.intellij.dafny.domain.SourcePosition
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 class DafnyConsoleFilterTest : BasePlatformTestCase() {
     private val directories = mutableListOf<Path>()
@@ -88,6 +94,7 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
             "src/Main.dfy(1,0): error: message",
             "src/Main.dfy(1,0): Errors: message",
             "src/Main.dfy(1,0): Related: message",
+            "src/Main.dfy(1,0): Related location without a separator",
             "Verifying src/Main.dfy...",
             "  |",
             "3 | {",
@@ -116,6 +123,50 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
             assertEquals(500 - line.length, item.highlightStartOffset)
             assertEquals(500 - line.length + "src/Related.dfy(3,0)".length, item.highlightEndOffset)
             assertDescriptorOpensAt(descriptorFrom(item.hyperlinkInfo), virtualFile, 2, 0)
+        }
+    }
+
+    fun testFilterLinksRelatedLocationWithoutAMessage() {
+        val directory = tempDirectory("dafny related location")
+        val source = localFile(write(directory.resolve("src/A.dfy"), "module M {}\n"))
+        val location = "src/A.dfy(1,7)"
+        val line = "$location: Related location\n"
+        val filter = DafnyConsoleFilter(project, directory)
+
+        val link = requireNotNull(filter.applyFilter(line, line.length)).resultItems.single()
+        assertEquals(location.length, link.highlightEndOffset)
+        assertDescriptorOpensAt(descriptorFrom(link.hyperlinkInfo), source, 0, 7)
+    }
+
+    fun testFilterLinksAFileCreatedAfterVfsListedItsDirectory() {
+        val directory = tempDirectory("dafny generated source")
+        val sourceDirectory = Files.createDirectory(directory.resolve("src"))
+        assertEmpty(localFile(sourceDirectory).children)
+        val source = write(sourceDirectory.resolve("Generated.dfy"), RELATED_FIXTURE)
+        val fileSystem = LocalFileSystem.getInstance()
+        assertNull(fileSystem.findFileByNioFile(source))
+        val line = "src/Generated.dfy(2,10): Error: failure\n"
+        val filter = DafnyConsoleFilter(project, directory)
+
+        val result = ApplicationManager.getApplication().executeOnPooledThread<Filter.Result?> {
+            ReadAction.compute<Filter.Result?, RuntimeException> {
+                filter.applyFilter(line, line.length)
+            }
+        }.get(10, TimeUnit.SECONDS)
+        val link = requireNotNull(requireNotNull(result).resultItems.single().hyperlinkInfo)
+        assertNull(fileSystem.findFileByNioFile(source))
+
+        val editorManager = FileEditorManager.getInstance(project)
+        link.navigate(project)
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+        val file = requireNotNull(fileSystem.findFileByNioFile(source))
+        try {
+            val editor = requireNotNull(editorManager.selectedTextEditor)
+            assertEquals(file, editor.virtualFile)
+            val offset = editor.caretModel.offset
+            assertEquals("false", editor.document.text.substring(offset, offset + "false".length))
+        } finally {
+            editorManager.closeFile(file)
         }
     }
 
@@ -197,7 +248,7 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         }
 
         val nonLocalFile = LightVirtualFile("src/NonLocal.dfy", RELATED_FIXTURE)
-        val nonLocalFilter = DafnyConsoleFilter(project, directory, DafnyFileResolver { _, _ -> nonLocalFile })
+        val nonLocalFilter = DafnyConsoleFilter(project, directory, DafnyFileResolver { nonLocalFile })
         assertNull(nonLocalFilter.applyFilter("src/NonLocal.dfy(3,0): Error: non-local", 0))
     }
 
@@ -206,7 +257,7 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         val source = write(directory.resolve("src/Main.dfy"), RELATED_FIXTURE)
         val virtualFile = localFile(source)
         var calls = 0
-        val resolver = DafnyFileResolver { _, _ ->
+        val resolver = DafnyFileResolver {
             calls++
             virtualFile
         }
