@@ -24,7 +24,7 @@ internal class DafnyRunLineMarkerContributor : RunLineMarkerContributor() {
             val project = event.project ?: return@create
             runDafnyTest(project, virtualFile, test)
         }
-        return Info(AllIcons.RunConfigurations.TestState.Run, { _: PsiElement -> tooltip }, action)
+        return Info(AllIcons.RunConfigurations.TestState.Run, arrayOf(action)) { _: PsiElement -> tooltip }
     }
 }
 
