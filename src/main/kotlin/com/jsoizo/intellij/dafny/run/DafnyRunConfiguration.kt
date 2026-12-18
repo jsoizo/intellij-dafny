@@ -103,9 +103,17 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
         if (targetPath() == null) throw RuntimeConfigurationError(INVALID_TARGET)
     }
 
-    override fun getState(executor: Executor, environment: ExecutionEnvironment) = object : CommandLineState(environment) {
-        override fun startProcess() = ProcessHandlerFactory.getInstance().createColoredProcessHandler(commandLine())
-            .also { ProcessTerminatedListener.attach(it) }
+    override fun getState(executor: Executor, environment: ExecutionEnvironment): CommandLineState {
+        val command = commandLine()
+        val workingDirectory = requireNotNull(command.workingDirectory)
+        return object : CommandLineState(environment) {
+            init {
+                addConsoleFilters(DafnyConsoleFilter(project, workingDirectory))
+            }
+
+            override fun startProcess() = ProcessHandlerFactory.getInstance().createColoredProcessHandler(command)
+                .also { ProcessTerminatedListener.attach(it) }
+        }
     }
 
     internal fun commandLine(): GeneralCommandLine {
@@ -117,7 +125,7 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
         )
         return GeneralCommandLine(executable.toString(), selected.id)
             .withParameters(ParametersListUtil.parse(dafnyOptions))
-            .withParameters(target.toString())
+            .withParameters("--use-basename-for-filename=false", target.toString())
             .withWorkingDirectory(target.parent)
     }
 
