@@ -74,6 +74,27 @@ sourceSets.main {
     java.srcDir(tasks.generateLexer)
 }
 
+tasks.jar {
+    from("LICENSE") {
+        into("META-INF")
+    }
+}
+
+providers.gradleProperty("unsignedPluginArchive").orNull?.let { archive ->
+    tasks.signPlugin {
+        archiveFile.set(layout.projectDirectory.file(archive))
+    }
+}
+
+tasks.verifyPluginSignature {
+    inputArchiveFile.set(tasks.signPlugin.flatMap { it.signedArchiveFile })
+}
+
+tasks.publishPlugin {
+    dependsOn(tasks.verifyPluginSignature)
+    archiveFiles.setFrom(tasks.verifyPluginSignature.flatMap { it.inputArchiveFile })
+}
+
 intellijPlatform {
     pluginConfiguration {
         ideaVersion {

@@ -1,14 +1,15 @@
-<idea-plugin>
+<idea-plugin url="https://github.com/jsoizo/intellij-dafny">
     <id>com.jsoizo.dafny</id>
     <name>Dafny</name>
-    <vendor>jsoizo</vendor>
+    <vendor url="https://github.com/jsoizo">jsoizo</vendor>
     <description><![CDATA[
-    <p>Adds editor support for <a href="https://dafny.org/">Dafny</a> source files (<code>.dfy</code>) to IntelliJ-based IDEs:</p>
+    <p>Unofficial editor support for <a href="https://dafny.org/">Dafny</a> source files (<code>.dfy</code>). Tested with IntelliJ IDEA 2026.1.4.</p>
     <ul>
       <li>Syntax highlighting with a color settings page</li>
       <li>Comment with Line Comment and Comment with Block Comment</li>
       <li>Brace matching and automatic closing</li>
       <li>Spellchecking in comments</li>
+      <li>Run Dafny files from the editor and view output in the Run tool window</li>
       <li>Syntax, type, and verification errors from the Dafny language server.
         Dafny verifies a file when you save it by default.</li>
       <li>The verification state of each method in the gutter.
@@ -17,10 +18,19 @@
       <li>Quick documentation, Go to Declaration, Find Usages, completion, Structure, Rename, Reformat Code, parameter info,
         and quick fixes from the Dafny language server</li>
     </ul>
-    <p>The language server features need Dafny 4 and an IDE with the IntelliJ Platform's built-in LSP support.
+    <p>To run Dafny programs or use the language server, <a href="https://dafny.org/latest/Installation">install Dafny 4</a>.
+    Language server features require an IDE with the IntelliJ Platform's built-in LSP support.
     The plugin looks for <code>dafny</code> on PATH.
     To use another Dafny, set its path in <b>Settings | Languages &amp; Frameworks | Dafny</b>.</p>
     ]]></description>
+    <change-notes><![CDATA[
+    <p>First Marketplace release.</p>
+    <ul>
+      <li>Syntax highlighting, commenting, brace matching, and spellchecking in comments.</li>
+      <li>Dafny 4 language server integration for diagnostics, completion, and navigation.</li>
+      <li>Verification status and per-method verification in the editor gutter.</li>
+    </ul>
+    ]]></change-notes>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="dafny-spellchecker.xml">com.intellij.modules.spellchecker</depends>
     <depends optional="true" config-file="dafny-lsp.xml">com.intellij.modules.lsp</depends>
@@ -49,5 +59,7 @@
         <enterHandlerDelegate
                 order="before afterUnmatchedBrace"
                 implementation="com.jsoizo.intellij.dafny.editor.DafnyEnterAfterUnmatchedBraceHandler"/>
+        <configurationType implementation="com.jsoizo.intellij.dafny.run.DafnyRunConfigurationType"/>
+        <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyRunConfigurationProducer"/>
     </extensions>
 </idea-plugin>

@@ -18,6 +18,13 @@ It highlights and edits Dafny code on its own, and connects to the Dafny languag
 - Brace matching and automatic closing for `()`, `[]`, `{}`, and attributes such as `{:axiom}`.
 - Spellchecking in comments only. Strings, keywords, and identifiers are not checked.
 
+### Running Dafny programs
+
+Open a `.dfy` file with a `Main` method and choose **Run** from the editor context menu or choose **Current File** in the Run toolbar.
+The plugin runs `dafny run` from the directory containing the file and shows the output in the Run tool window.
+Dafny verifies the program before running it. Install the toolchain for your target, such as the .NET SDK for the default C# target.
+To change the target, open **Run | Edit Configurations** and enter an option such as `--target js` in **Dafny options**.
+
 ### Language server
 
 When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny server`) and shows what it reports:
@@ -58,7 +65,7 @@ In an IDE without it, highlighting and editing still work, but the plugin does n
 
 ## Installation
 
-The plugin is not on JetBrains Marketplace yet. To install it, build the plugin ZIP and install it from disk.
+To install a build from this repository, use **Install Plugin from Disk**.
 
 1. Clone this repository, and then run `./gradlew buildPlugin` with JDK 21.
    The ZIP is `build/distributions/intellij-dafny-<version>.zip`.
@@ -75,8 +82,8 @@ Report bugs and feature requests in [GitHub Issues](https://github.com/jsoizo/in
 You need JDK 21 to run Gradle.
 Gradle downloads IntelliJ IDEA 2026.1.4 on the first build and compiles and tests the plugin against it.
 
-The tests run a real Dafny 4. They use the executable that the `DAFNY_EXECUTABLE` environment variable names,
-or else the `dafny` on `PATH`. Without either, the tests fail.
+Put Dafny 4 on `PATH` before running the tests. One test checks how the plugin finds Dafny there.
+Set `DAFNY_EXECUTABLE` to override the executable used by the test fixtures.
 
 ### Build and run
 
