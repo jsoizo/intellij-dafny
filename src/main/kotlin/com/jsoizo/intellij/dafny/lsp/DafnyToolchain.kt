@@ -42,7 +42,7 @@ internal fun resolveDafnyToolchain(executablePath: String): DafnyToolchain {
     }
 }
 
-private fun findDafny(executablePath: String): Path? =
+internal fun findDafny(executablePath: String): Path? =
     if (executablePath.isBlank()) PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS("dafny")?.toPath()
     else Path.of(executablePath.trim())
 

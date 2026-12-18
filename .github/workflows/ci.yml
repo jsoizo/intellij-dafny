@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +12,11 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-24.04
+    outputs:
+      archive: ${{ steps.tag.outputs.archive }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     env:
       DAFNY_VERSION: 4.11.0
       DAFNY_SHA256: a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179
@@ -26,4 +31,122 @@ jobs:
         with:
           dafny-version: ${{ env.DAFNY_VERSION }}
           sha256: ${{ env.DAFNY_SHA256 }}
-      - run: ./gradlew test buildPlugin verifyPlugin
+      - run: ./gradlew test buildPlugin verifyPluginStructure verifyPlugin
+      - name: Check release tag
+        id: tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          archive="intellij-dafny-${GITHUB_REF_NAME#v}.zip"
+          if [[ ! -f "build/distributions/$archive" ]]; then
+            echo "::error::The plugin version in build.gradle.kts must match tag $GITHUB_REF_NAME."
+            exit 1
+          fi
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        id: upload
+        if: github.event_name != 'pull_request'
+        with:
+          name: ${{ steps.tag.outputs.archive || 'artifact' }}
+          path: build/distributions/${{ steps.tag.outputs.archive || 'intellij-dafny-*.zip' }}
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+
+  sign:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    outputs:
+      archive: ${{ steps.sign.outputs.archive }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: build/distributions
+          skip-decompress: true
+      - name: Sign and verify the plugin ZIP
+        id: sign
+        env:
+          UNSIGNED_ARCHIVE: ${{ needs.build.outputs.archive }}
+          CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
+        run: |
+          : "${CERTIFICATE_CHAIN:?Set the CERTIFICATE_CHAIN Actions secret}"
+          : "${PRIVATE_KEY:?Set the PRIVATE_KEY Actions secret}"
+          ./gradlew --no-configuration-cache verifyPluginSignature \
+            -PunsignedPluginArchive="build/distributions/$UNSIGNED_ARCHIVE"
+          echo "archive=${UNSIGNED_ARCHIVE%.zip}-signed.zip" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: ${{ steps.sign.outputs.archive }}
+          path: build/distributions/${{ steps.sign.outputs.archive }}
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+
+  github-release:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact-id }}
+          skip-decompress: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SIGNED_ARCHIVE: ${{ needs.sign.outputs.archive }}
+        run: |
+          if ! release=$(gh release view "$GITHUB_REF_NAME" --json assets,isDraft); then
+            gh release create "$GITHUB_REF_NAME" "$SIGNED_ARCHIVE" --verify-tag --generate-notes
+            exit 0
+          fi
+          if jq -e --arg archive "$SIGNED_ARCHIVE" 'any(.assets[]; .name == $archive)' <<< "$release" > /dev/null; then
+            existing_archive="$RUNNER_TEMP/github-release.zip"
+            gh release download "$GITHUB_REF_NAME" --pattern "$SIGNED_ARCHIVE" --output "$existing_archive"
+            if ! cmp -s "$SIGNED_ARCHIVE" "$existing_archive"; then
+              echo "::error::The existing release asset differs from the signed CI artifact."
+              exit 1
+            fi
+          else
+            gh release upload "$GITHUB_REF_NAME" "$SIGNED_ARCHIVE"
+          fi
+          if jq -e '.isDraft' <<< "$release" > /dev/null; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
+
+  marketplace:
+    if: github.ref_name != 'v0.1.0'
+    needs: [sign, github-release]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact-id }}
+          skip-decompress: true
+      - name: Publish update to JetBrains Marketplace
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          SIGNED_ARCHIVE: ${{ needs.sign.outputs.archive }}
+        run: |
+          : "${PUBLISH_TOKEN:?Set the PUBLISH_TOKEN Actions secret}"
+          curl --silent --show-error --fail-with-body \
+            --header "Authorization: Bearer $PUBLISH_TOKEN" \
+            --form "xmlId=com.jsoizo.dafny" \
+            --form "file=@$SIGNED_ARCHIVE" \
+            https://plugins.jetbrains.com/api/updates/upload
