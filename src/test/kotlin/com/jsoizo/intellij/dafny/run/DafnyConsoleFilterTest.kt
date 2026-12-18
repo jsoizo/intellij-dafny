@@ -124,20 +124,28 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         assertEquals(halted.indexOf("T.dfy"), program.locationStartOffset)
         assertEquals(halted.indexOf("T.dfy") + "T.dfy(1,0)".length, program.locationEndOffset)
 
-        val spacedPath = "  src/My Project (2).dfy(7,8): expectation violation\n"
+        val spacedPath = "  src/My Project (2).dfy(7,8): custom failure text\n"
         val spaced = requireNotNull(DafnyTestFailureParser.parse(spacedPath))
         assertEquals("src/My Project (2).dfy", spaced.path)
         assertEquals(SourcePosition(6, 8), spaced.position)
         assertEquals(spacedPath.indexOf("src/"), spaced.locationStartOffset)
+
+        val custom = requireNotNull(DafnyTestFailureParser.parse("\tT.dfy(2,2): custom failure text"))
+        assertEquals("T.dfy", custom.path)
+        assertEquals(SourcePosition(1, 2), custom.position)
+
+        val haltedOther = requireNotNull(DafnyTestFailureParser.parse("[Program halted] T.dfy(1,0): Something else"))
+        assertEquals("T.dfy", haltedOther.path)
+        assertEquals(SourcePosition(0, 0), haltedOther.position)
     }
 
     fun testTestFailureParserRejectsUnrelatedLines() {
         val rejected = listOf(
             "T.dfy(16,2): expectation violation",
-            "\tT.dfy(16,2): ordinary output",
-            "\tT.dfy(16,2): expectation",
-            "\tT.dfy(16,2): Error: failure",
-            "[Program halted] T.dfy(1,0): Something else",
+            "\tT.dfy(16,2):",
+            "\tT.dfy(16,2):   ",
+            "\tT.dfy(16,2) failure",
+            "[Program halted] T.dfy(1,0):",
             "\tT.dfy(0,2): expectation violation",
             "\t(2): expectation violation",
         )
@@ -158,11 +166,18 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         assertNull(normalFilter.applyFilter(line, 300))
         assertNull(normalFilter.applyFilter(halted, 300))
 
+        val customLine = "\tT.dfy(2,2): custom failure text"
+        assertNull(normalFilter.applyFilter(customLine, 300))
+
         val testFilter = DafnyConsoleFilter(project, directory, matchTestFailures = true)
         val failureItem = requireNotNull(testFilter.applyFilter(line, 300)).resultItems.single()
         assertEquals(300 - line.length + 1, failureItem.highlightStartOffset)
         assertEquals(300 - line.length + 1 + "T.dfy(16,2)".length, failureItem.highlightEndOffset)
         assertDescriptorOpensAt(descriptorFrom(failureItem.hyperlinkInfo), source, 15, 2)
+
+        val customItem = requireNotNull(testFilter.applyFilter(customLine, 300)).resultItems.single()
+        assertEquals(300 - customLine.length + 1, customItem.highlightStartOffset)
+        assertDescriptorOpensAt(descriptorFrom(customItem.hyperlinkInfo), source, 1, 2)
 
         val haltedItem = requireNotNull(testFilter.applyFilter(halted, 400)).resultItems.single()
         val haltedLocationStart = halted.indexOf("T.dfy")
@@ -175,7 +190,6 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         assertDescriptorOpensAt(descriptorFrom(diagnosticItem.hyperlinkInfo), source, 0, 0)
 
         assertNull(testFilter.applyFilter("T.dfy(1,0): ordinary output", 0))
-        assertNull(testFilter.applyFilter("\tT.dfy(1,0): ordinary output", 0))
         assertNull(testFilter.applyFilter("src/Main.dfy(1,0): Fatal: failure", 0))
     }
 

@@ -44,7 +44,7 @@ internal object DafnyDiagnosticParser {
 
 internal object DafnyTestFailureParser {
     private val TEST_FAILURE = Regex(
-        """(?:^[ \t]+|^\[Program halted][ \t]+)((.+?)\((\d+),(\d+)\)):\s*(?:expectation violation.*|Test failures occurred.*)\s*$""",
+        """(?:^[ \t]+|^\[Program halted][ \t]+)((.+?)\((\d+),(\d+)\)):\s*\S.*$""",
     )
 
     fun parse(line: String): DafnyDiagnosticMatch? {

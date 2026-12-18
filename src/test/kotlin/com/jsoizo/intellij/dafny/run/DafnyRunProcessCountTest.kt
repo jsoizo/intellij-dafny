@@ -76,9 +76,11 @@ class DafnyRunProcessCountTest : BasePlatformTestCase() {
 
         val executions = listOf(
             DafnyOperation.RUN to source,
+            DafnyOperation.TEST to source,
             DafnyOperation.VERIFY to projectFile,
             DafnyOperation.BUILD to projectFile,
             DafnyOperation.RUN to projectFile,
+            DafnyOperation.TEST to projectFile,
         )
         var previousCallCount = 0
         for ((operation, target) in executions) {

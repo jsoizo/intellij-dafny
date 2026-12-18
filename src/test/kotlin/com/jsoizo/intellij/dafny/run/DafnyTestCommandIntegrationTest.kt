@@ -37,7 +37,7 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
             directory.resolve("T.dfy"),
             """
                 method {:test} Failing() {
-                  expect false;
+                  expect false, "custom failure text";
                 }
 
                 method {:test} Passing() {
@@ -53,7 +53,7 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
             val text = failing.text
             assertTrue(text, text.contains("Failing: FAILED"))
             assertFalse(text, text.contains("Passing"))
-            val failureStart = text.indexOf("T.dfy(2,2): expectation violation")
+            val failureStart = text.indexOf("T.dfy(2,2): custom failure text")
             assertTrue(text, failureStart >= 0)
             val failureLink = requireNotNull(failing.hyperlinks.getHyperlinkAt(failureStart))
             val haltedStart = text.indexOf("T.dfy(1,0): Test failures occurred")
