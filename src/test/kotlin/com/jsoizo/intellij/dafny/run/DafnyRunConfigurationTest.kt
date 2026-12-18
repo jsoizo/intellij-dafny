@@ -103,6 +103,153 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
         }
     }
 
+    fun testTestMethodPatternIsAnchoredAndEscapesRegexMetacharacters() {
+        assertEquals("^A\\.Inner\\.T'\\?\$", dafnyTestMethodPattern("A.Inner.T'?"))
+        assertEquals("^Top\$", dafnyTestMethodPattern("Top"))
+        assertEquals("^A\\.B_C\$", dafnyTestMethodPattern("A.B_C"))
+        assertEquals(
+            "^a\\+b\\*\\(c\\)\\[d\\]\\{e\\}\\|f\\^g\\\$h\\\\i\$",
+            dafnyTestMethodPattern("a+b*(c)[d]{e}|f^g\$h\\i"),
+        )
+    }
+
+    fun testTestMethodFiltersDafnyTestCommandForSourceAndProjectTargets() {
+        val directory = tempDirectory("dafny-test-command")
+        val source = write(directory.resolve("Main.dfy"), "method {:test} T() {}")
+        val project = write(directory.resolve(DAFNY_PROJECT_FILE_NAME), "includes = [\"Main.dfy\"]\n")
+
+        for (targetPath in listOf(source, project)) {
+            val config = configuration().apply {
+                filePath = targetPath.toString()
+                operation = DafnyOperation.TEST
+                dafnyOptions = "--no-verify --target java"
+                testMethod = "A.Inner.T'?"
+            }
+
+            config.checkConfiguration()
+            val command = config.commandLine()
+
+            assertEquals(testDafny.toString(), command.exePath)
+            assertEquals(
+                listOf(
+                    "test",
+                    "--no-verify",
+                    "--target",
+                    "java",
+                    "--methods-to-test",
+                    "^A\\.Inner\\.T'\\?\$",
+                    "--use-basename-for-filename=false",
+                    targetPath.toString(),
+                ),
+                command.parametersList.list,
+            )
+            assertEquals(directory, command.workingDirectory)
+        }
+    }
+
+    fun testTestMethodIsIgnoredOutsideTestOperation() {
+        val directory = tempDirectory("dafny-test-ignored")
+        val source = write(directory.resolve("Main.dfy"), "method Main() {}")
+
+        for (selectedOperation in listOf(DafnyOperation.VERIFY, DafnyOperation.BUILD, DafnyOperation.RUN)) {
+            val config = configuration().apply {
+                filePath = source.toString()
+                operation = selectedOperation
+                testMethod = "A.Inner.T"
+            }
+
+            config.checkConfiguration()
+            assertEquals(
+                listOf(selectedOperation.id, "--use-basename-for-filename=false", source.toString()),
+                config.commandLine().parametersList.list,
+            )
+        }
+    }
+
+    fun testPersistedTestOperationWithoutTestMethodRunsAllTests() {
+        val directory = tempDirectory("dafny-test-compat")
+        val source = write(directory.resolve("Main.dfy"), "method {:test} T() {}")
+        val config = configuration()
+        config.loadState(DafnyRunOptions().apply {
+            filePath = source.toString()
+            operation = "test"
+        })
+
+        config.checkConfiguration()
+        assertEquals(DafnyOperation.TEST, config.operation)
+        assertEquals("", config.testMethod)
+        config.setGeneratedName()
+        assertEquals("Test Main", config.name)
+        assertEquals(
+            listOf("test", "--use-basename-for-filename=false", source.toString()),
+            config.commandLine().parametersList.list,
+        )
+
+        config.testMethod = "   "
+        config.setGeneratedName()
+        assertEquals("Test Main", config.name)
+        assertEquals(
+            listOf("test", "--use-basename-for-filename=false", source.toString()),
+            config.commandLine().parametersList.list,
+        )
+        assertEquals(directory, config.commandLine().workingDirectory)
+    }
+
+    fun testSuggestedNamesForTestOperation() {
+        val directory = tempDirectory("dafny-test-names")
+        val source = write(directory.resolve("Main.dfy"), "method {:test} T() {}")
+        val project = write(directory.resolve("project/${DAFNY_PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n")
+
+        val allTests = configuration().apply {
+            filePath = source.toString()
+            operation = DafnyOperation.TEST
+        }
+        assertEquals("Test Main", allTests.suggestedName())
+
+        val selectedTest = configuration().apply {
+            filePath = source.toString()
+            operation = DafnyOperation.TEST
+            testMethod = " A.Inner.T'? "
+        }
+        assertEquals("Test A.Inner.T'?", selectedTest.suggestedName())
+
+        val projectTests = configuration().apply {
+            filePath = project.toString()
+            operation = DafnyOperation.TEST
+            testMethod = "A.Inner.T'?"
+        }
+        assertEquals("Test project", projectTests.suggestedName())
+    }
+
+    fun testNewConfigurationDefaultsToRunWithNoTestMethod() {
+        val config = configuration()
+
+        assertEquals(DafnyOperation.RUN, config.operation)
+        assertEquals("", config.testMethod)
+        assertNull(config.suggestedName())
+    }
+
+    fun testSettingsEditorPreservesOperationFilePathOptionsAndTestMethod() {
+        val directory = tempDirectory("dafny-test-editor")
+        val source = write(directory.resolve("Tests.dfy"), "method {:test} T() {}")
+        val original = configuration().apply {
+            filePath = source.toString()
+            operation = DafnyOperation.TEST
+            dafnyOptions = "--target java"
+            testMethod = " A.Inner.T'? "
+        }
+
+        val editor = original.getConfigurationEditor()
+        editor.resetFrom(original)
+        val copy = configuration()
+        editor.applyTo(copy)
+
+        assertEquals(source.toString(), copy.filePath)
+        assertEquals(DafnyOperation.TEST, copy.operation)
+        assertEquals("--target java", copy.dafnyOptions)
+        assertEquals("A.Inner.T'?", copy.testMethod)
+    }
+
     fun testUnknownPersistedOperationIsAConfigurationError() {
         val directory = tempDirectory("dafny-unknown-operation")
         val source = write(directory.resolve("Main.dfy"), "method Main() {}")
