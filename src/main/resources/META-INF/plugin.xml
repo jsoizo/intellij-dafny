@@ -9,8 +9,8 @@
       <li>Comment with Line Comment and Comment with Block Comment</li>
       <li>Brace matching and automatic closing</li>
       <li>Spellchecking in comments</li>
-      <li>Run Dafny files and verify, build, or run Dafny projects from <code>dfyconfig.toml</code>,
-        with output in the Run tool window</li>
+      <li>Run Dafny files, verify, build, run, or test Dafny projects from <code>dfyconfig.toml</code>,
+        and run <code>{:test}</code> Dafny methods from the editor gutter, with output in the Run tool window</li>
       <li>Syntax, type, and verification errors from the Dafny language server.
         Dafny verifies a file when you save it by default.</li>
       <li>The verification state of each method in the gutter.
@@ -30,6 +30,8 @@
       <li>Syntax highlighting, commenting, brace matching, and spellchecking in comments.</li>
       <li>Dafny 4 language server integration for diagnostics, completion, and navigation.</li>
       <li>Verification status and per-method verification in the editor gutter.</li>
+      <li>Run <code>{:test}</code> Dafny tests from the editor gutter or a <b>Test</b> run configuration,
+        with clickable failure locations in the Run tool window.</li>
     </ul>
     ]]></change-notes>
     <depends>com.intellij.modules.platform</depends>

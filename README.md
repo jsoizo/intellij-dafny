@@ -25,16 +25,30 @@ The plugin runs `dafny run` from the directory containing the file and shows the
 Dafny verifies the program before running it. Install the toolchain for your target, such as the .NET SDK for the default C# target.
 To change the target, open **Run | Edit Configurations** and enter an option such as `--target js` in **Dafny options**.
 
-To verify, build, or run a Dafny project, open or select `dfyconfig.toml` and choose **Verify**, **Build**, or **Run** from its context menu.
-Each command runs `dafny verify`, `dafny build`, or `dafny run` from the directory containing `dfyconfig.toml`, with the absolute path to that file as the target.
+To verify, build, run, or test a Dafny project, open or select `dfyconfig.toml` and choose **Verify**, **Build**, **Run**, or **Test** from its context menu.
+Each command runs `dafny verify`, `dafny build`, `dafny run`, or `dafny test` from the directory containing `dfyconfig.toml`, with the absolute path to that file as the target.
 Dafny reads `includes`, `excludes`, and `[options]` from `dfyconfig.toml`.
 You can also add a Dafny run configuration in **Run | Edit Configurations**, select its operation, and enter a `.dfy` file or a file named exactly `dfyconfig.toml` in **Dafny file**.
-The `.dfy` editor context menu creates a **Run** configuration for that file.
+The `.dfy` editor context menu creates a **Run** configuration for that file, and also a **Test** configuration when the file contains tests.
 
 In the Run tool window, click a diagnostic location such as `src/Related.dfy(3,0)` to open the source at that position.
 Errors, warnings, info messages, and related locations can link to existing local files.
+Test runs also link failing expectation locations and the halted test location.
 Relative paths resolve from the command's working directory.
 The plugin passes `--use-basename-for-filename=false` so Dafny includes the path needed to resolve files in subdirectories.
+
+### Running Dafny tests
+
+Mark a method with `{:test}` and click the run icon in the gutter next to its name to run that method.
+The icon appears on top-level and module test methods in a `.dfy` file. Methods in classes are not included.
+To run all tests in a `.dfy` file, use its generated **Test** configuration from the editor context menu or the Run toolbar.
+To run all tests in a project, open or select `dfyconfig.toml` and choose **Test** from its context menu.
+You can also add a Dafny run configuration, select the **Test** operation, and enter a qualified method name in **Test method**; leave it empty to run all tests.
+Dafny compiles and runs tests with its default target; enter an option such as `--target java` in **Dafny options** to pick another target, or add `--no-verify` to skip verification.
+
+A gutter run targets the containing `.dfy` file, not the `dfyconfig.toml` project.
+Tests in other files of the project and project options are not included in that run.
+To run one method with the project configuration, set **Test method** on a run configuration whose Dafny file is `dfyconfig.toml`.
 
 ### Language server
 
