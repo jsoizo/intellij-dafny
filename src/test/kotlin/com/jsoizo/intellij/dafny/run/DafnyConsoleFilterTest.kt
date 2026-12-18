@@ -109,6 +109,76 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         }
     }
 
+    fun testTestFailureParserMatchesFailureAndHaltedLinesWithLocationOffsets() {
+        val indented = "\tT.dfy(16,2): expectation violation"
+        val failure = requireNotNull(DafnyTestFailureParser.parse(indented))
+        assertEquals("T.dfy", failure.path)
+        assertEquals(SourcePosition(15, 2), failure.position)
+        assertEquals(1, failure.locationStartOffset)
+        assertEquals(indented.indexOf("T.dfy") + "T.dfy(16,2)".length, failure.locationEndOffset)
+
+        val halted = "[Program halted] T.dfy(1,0): Test failures occurred: see above.\r\n"
+        val program = requireNotNull(DafnyTestFailureParser.parse(halted))
+        assertEquals("T.dfy", program.path)
+        assertEquals(SourcePosition(0, 0), program.position)
+        assertEquals(halted.indexOf("T.dfy"), program.locationStartOffset)
+        assertEquals(halted.indexOf("T.dfy") + "T.dfy(1,0)".length, program.locationEndOffset)
+
+        val spacedPath = "  src/My Project (2).dfy(7,8): expectation violation\n"
+        val spaced = requireNotNull(DafnyTestFailureParser.parse(spacedPath))
+        assertEquals("src/My Project (2).dfy", spaced.path)
+        assertEquals(SourcePosition(6, 8), spaced.position)
+        assertEquals(spacedPath.indexOf("src/"), spaced.locationStartOffset)
+    }
+
+    fun testTestFailureParserRejectsUnrelatedLines() {
+        val rejected = listOf(
+            "T.dfy(16,2): expectation violation",
+            "\tT.dfy(16,2): ordinary output",
+            "\tT.dfy(16,2): expectation",
+            "\tT.dfy(16,2): Error: failure",
+            "[Program halted] T.dfy(1,0): Something else",
+            "\tT.dfy(0,2): expectation violation",
+            "\t(2): expectation violation",
+        )
+
+        for (line in rejected) {
+            assertNull(line, DafnyTestFailureParser.parse(line))
+        }
+    }
+
+    fun testFilterLinksTestFailureLocationsOnlyWhenTestFailuresAreEnabled() {
+        val directory = tempDirectory("dafny test failures")
+        val sourceContent = buildString { repeat(20) { append("// line ${it + 1}\n") } }
+        val source = localFile(write(directory.resolve("T.dfy"), sourceContent))
+        val line = "\tT.dfy(16,2): expectation violation"
+        val halted = "[Program halted] T.dfy(1,0): Test failures occurred: see above.\n"
+
+        val normalFilter = DafnyConsoleFilter(project, directory)
+        assertNull(normalFilter.applyFilter(line, 300))
+        assertNull(normalFilter.applyFilter(halted, 300))
+
+        val testFilter = DafnyConsoleFilter(project, directory, matchTestFailures = true)
+        val failureItem = requireNotNull(testFilter.applyFilter(line, 300)).resultItems.single()
+        assertEquals(300 - line.length + 1, failureItem.highlightStartOffset)
+        assertEquals(300 - line.length + 1 + "T.dfy(16,2)".length, failureItem.highlightEndOffset)
+        assertDescriptorOpensAt(descriptorFrom(failureItem.hyperlinkInfo), source, 15, 2)
+
+        val haltedItem = requireNotNull(testFilter.applyFilter(halted, 400)).resultItems.single()
+        val haltedLocationStart = halted.indexOf("T.dfy")
+        assertEquals(400 - halted.length + haltedLocationStart, haltedItem.highlightStartOffset)
+        assertEquals(400 - halted.length + haltedLocationStart + "T.dfy(1,0)".length, haltedItem.highlightEndOffset)
+        assertDescriptorOpensAt(descriptorFrom(haltedItem.hyperlinkInfo), source, 0, 0)
+
+        val diagnosticLine = "T.dfy(1,0): Error: failure\n"
+        val diagnosticItem = requireNotNull(testFilter.applyFilter(diagnosticLine, diagnosticLine.length)).resultItems.single()
+        assertDescriptorOpensAt(descriptorFrom(diagnosticItem.hyperlinkInfo), source, 0, 0)
+
+        assertNull(testFilter.applyFilter("T.dfy(1,0): ordinary output", 0))
+        assertNull(testFilter.applyFilter("\tT.dfy(1,0): ordinary output", 0))
+        assertNull(testFilter.applyFilter("src/Main.dfy(1,0): Fatal: failure", 0))
+    }
+
     fun testFilterLinksAllDiagnosticKinds() {
         val directory = tempDirectory("dafny filter kinds ")
         val source = write(directory.resolve("src/Related.dfy"), RELATED_FIXTURE)

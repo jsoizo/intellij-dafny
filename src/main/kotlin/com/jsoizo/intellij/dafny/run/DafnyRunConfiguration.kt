@@ -127,9 +127,10 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
     override fun getState(executor: Executor, environment: ExecutionEnvironment): CommandLineState {
         val command = commandLine()
         val workingDirectory = requireNotNull(command.workingDirectory)
+        val matchTestFailures = resolvedOperation() == DafnyOperation.TEST
         return object : CommandLineState(environment) {
             init {
-                addConsoleFilters(DafnyConsoleFilter(project, workingDirectory))
+                addConsoleFilters(DafnyConsoleFilter(project, workingDirectory, matchTestFailures = matchTestFailures))
             }
 
             override fun startProcess() = ProcessHandlerFactory.getInstance().createColoredProcessHandler(command)
