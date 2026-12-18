@@ -14,6 +14,8 @@ import com.intellij.platform.lsp.api.LspServerState
 import com.intellij.testFramework.EdtTestUtil
 import com.intellij.testFramework.builders.EmptyModuleFixtureBuilder
 import com.intellij.testFramework.fixtures.CodeInsightFixtureTestCase
+import com.jsoizo.intellij.dafny.domain.DafnyVerifiable
+import com.jsoizo.intellij.dafny.domain.DafnyVerificationStatus
 import com.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import java.nio.file.Files
 import java.nio.file.Path

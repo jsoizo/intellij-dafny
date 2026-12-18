@@ -13,6 +13,7 @@ import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.platform.lsp.api.LspServerNotificationsHandler
 import com.intellij.testFramework.EdtTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.jsoizo.intellij.dafny.domain.DafnyVerificationStatus
 import com.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams
 import org.eclipse.lsp4j.ApplyWorkspaceEditResponse

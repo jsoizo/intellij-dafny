@@ -9,6 +9,8 @@ import com.intellij.openapi.editor.impl.view.IterationState
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.jsoizo.intellij.dafny.domain.DocumentUri
+import com.jsoizo.intellij.dafny.domain.GhostEvent
 import com.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage
 import com.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.Position
@@ -21,16 +23,16 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
     fun testGhostRangesGetTheGhostCodeColor() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
 
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
 
         assertEquals(listOf("ghost var g := x;"), ghostTexts())
     }
 
     fun testALaterNotificationReplacesTheGhostRanges() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
 
-        highlighter.show(ghosts(Range(Position(4, 2), Position(4, 9))))
+        highlighter.dispatch(ghosts(Range(Position(4, 2), Position(4, 9))))
 
         assertEquals(listOf("y := x;"), ghostTexts())
     }
@@ -39,9 +41,9 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
         FileEditorManager.getInstance(project).closeFile(file)
-        highlighter.show(ghosts(Range(Position(4, 2), Position(4, 9))))
+        highlighter.dispatch(ghosts(Range(Position(4, 2), Position(4, 9))))
 
         myFixture.openFileInEditor(file)
 
@@ -52,7 +54,7 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
         WriteCommandAction.runWriteCommandAction(project) { document.deleteString(document.getLineStartOffset(3), document.getLineStartOffset(4)) }
 
         FileEditorManager.getInstance(project).closeFile(file)
@@ -65,7 +67,7 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
         WriteCommandAction.runWriteCommandAction(project) { document.insertString(document.text.indexOf("  ghost var"), "  y := x +\n") }
 
         FileEditorManager.getInstance(project).closeFile(file)
@@ -74,12 +76,28 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         assertEquals(listOf("ghost var g := x;"), ghostTexts(document))
     }
 
+    fun testReopeningUsesANewNotificationEvenWhenItsRangesAreTheSame() {
+        myFixture.configureByText("a.dfy", GHOST_METHOD)
+        val file = myFixture.file.virtualFile
+        val document = myFixture.editor.document
+        val notification = ghosts(GHOST_VAR)
+        highlighter.dispatch(notification)
+        val ghostStart = document.text.indexOf("  ghost var")
+        WriteCommandAction.runWriteCommandAction(project) { document.insertString(ghostStart, "  // refreshed here\n") }
+        FileEditorManager.getInstance(project).closeFile(file)
+
+        highlighter.dispatch(notification)
+        myFixture.openFileInEditor(file)
+
+        assertEquals(listOf("// refreshed here"), ghostTexts(document))
+    }
+
     fun testOpeningTheFileShowsGhostRangesThatArrivedWhileItWasClosed() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
         FileEditorManager.getInstance(project).closeFile(file)
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
 
         myFixture.openFileInEditor(file)
 
@@ -88,7 +106,7 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
 
     fun testStoppingTheServerRemovesTheGhostColor() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
 
         DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
@@ -100,7 +118,7 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
         FileEditorManager.getInstance(project).closeFile(file)
         DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
@@ -123,7 +141,7 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
     fun testGhostCodeKeepsItsSyntaxColor() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
 
-        highlighter.show(ghosts(GHOST_VAR))
+        highlighter.dispatch(ghosts(GHOST_VAR))
 
         val editor = myFixture.editor as EditorEx
         val ghostKeyword = editor.document.text.indexOf("ghost")
@@ -142,7 +160,10 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
     }
 
     private fun ghosts(vararg ranges: Range) =
-        DafnyGhostRanges(DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile), ranges.toList())
+        GhostEvent.Diagnostics(
+            DocumentUri(DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile)),
+            ranges.map { it.toSourceRange() },
+        )
 
     private fun ghostTexts(document: Document = myFixture.editor.document): List<String> =
         DocumentMarkupModel.forDocument(document, project, true).allHighlighters

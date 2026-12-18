@@ -19,6 +19,8 @@ import com.intellij.platform.lsp.api.customization.LspCustomization
 import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
 import com.intellij.ui.EditorNotifications
 import com.jsoizo.intellij.dafny.DafnyFileType
+import com.jsoizo.intellij.dafny.domain.GhostEvent
+import com.jsoizo.intellij.dafny.domain.VerificationEvent
 import org.eclipse.lsp4j.InitializeResult
 import org.eclipse.lsp4j.services.LanguageServer
 
@@ -60,8 +62,8 @@ internal class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClient
             updateBanners()
             ApplicationManager.getApplication().invokeLater(
                 {
-                    DafnyVerificationStatusService.getInstance(project).clear()
-                    DafnyGhostHighlighter.getInstance(project).clear()
+                    DafnyVerificationStatusService.getInstance(project).dispatch(VerificationEvent.ServerStopped)
+                    DafnyGhostHighlighter.getInstance(project).dispatch(GhostEvent.ServerStopped)
                 },
                 project.disposed,
             )
