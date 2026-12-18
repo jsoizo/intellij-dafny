@@ -32,14 +32,7 @@ internal abstract class DafnyProjectConfigurationProducer(
     }
 
     private fun projectFile(context: ConfigurationContext): PsiFile? =
-        context.psiLocation?.containingFile?.takeIf { psiFile ->
-            val virtualFile = psiFile.virtualFile
-            virtualFile != null &&
-                virtualFile.isValid &&
-                virtualFile.isInLocalFileSystem &&
-                !virtualFile.isDirectory &&
-                virtualFile.name == DafnyTarget.PROJECT_FILE_NAME
-        }
+        context.psiLocation?.containingFile?.takeIf { it.virtualFile?.isDafnyProjectFile() == true }
 }
 
 internal class DafnyProjectVerifyConfigurationProducer : DafnyProjectConfigurationProducer(DafnyOperation.VERIFY)

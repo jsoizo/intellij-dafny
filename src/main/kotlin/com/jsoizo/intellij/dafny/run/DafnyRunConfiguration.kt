@@ -44,47 +44,12 @@ internal enum class DafnyOperation(val id: String, val label: String) {
     }
 }
 
-internal sealed class DafnyTarget {
-    abstract val file: VirtualFile
-    val path: Path get() = file.toNioPath()
-    val workingDirectory: Path get() = path.parent
+internal const val DAFNY_PROJECT_FILE_NAME = "dfyconfig.toml"
 
-    data class SourceFile(override val file: VirtualFile) : DafnyTarget() {
-        init {
-            require(isValidFile(file) && file.fileType == DafnyFileType) { "Not a Dafny source file: ${file.path}" }
-        }
-    }
+internal fun VirtualFile.isDafnyProjectFile(): Boolean =
+    isValid && isInLocalFileSystem && !isDirectory && name == DAFNY_PROJECT_FILE_NAME
 
-    data class ProjectFile(override val file: VirtualFile) : DafnyTarget() {
-        init {
-            require(isValidFile(file) && file.name == PROJECT_FILE_NAME) { "Not a Dafny project file: ${file.path}" }
-        }
-    }
-
-    companion object {
-        const val PROJECT_FILE_NAME = "dfyconfig.toml"
-
-        fun resolve(filePath: String): DafnyTarget? {
-            if (filePath.isBlank()) return null
-            val path = try {
-                Path.of(filePath)
-            } catch (_: InvalidPathException) {
-                return null
-            }
-            if (!path.isAbsolute) return null
-            val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path) ?: return null
-            if (!isValidFile(file)) return null
-            return when {
-                file.name == PROJECT_FILE_NAME -> ProjectFile(file)
-                file.fileType == DafnyFileType -> SourceFile(file)
-                else -> null
-            }
-        }
-
-        private fun isValidFile(file: VirtualFile): Boolean =
-            file.isValid && file.isInLocalFileSystem && !file.isDirectory && file.toNioPath().isAbsolute
-    }
-}
+private const val INVALID_TARGET = "Choose an existing Dafny source file or dfyconfig.toml."
 
 internal class DafnyRunConfigurationType : SimpleConfigurationType(
     "DafnyRun",
@@ -101,20 +66,6 @@ internal class DafnyRunOptions : LocatableRunConfigurationOptions() {
     var filePath by string()
     var dafnyOptions by string()
     var operation by string()
-}
-
-internal data class DafnyInvocation(
-    val operation: DafnyOperation,
-    val target: DafnyTarget,
-    val options: List<String>,
-    val executable: Path,
-) {
-    fun toCommandLine(): GeneralCommandLine =
-        GeneralCommandLine(executable.toString(), operation.id)
-            .withParameters(options)
-            .withParameters("--use-basename-for-filename=false")
-            .withParameters(target.path.toString())
-            .withWorkingDirectory(target.workingDirectory)
 }
 
 internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigurationType) :
@@ -135,30 +86,21 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
         set(value) { options.operation = value.id }
 
     override fun suggestedName(): String? {
-        val target = resolveTarget()
-        if (target != null) {
-            val selected = resolvedOperation() ?: DafnyOperation.RUN
-            return when (target) {
-                is DafnyTarget.ProjectFile -> "${selected.label} ${target.workingDirectory.fileName}"
-                is DafnyTarget.SourceFile -> {
-                    val stem = FileUtilRt.getNameWithoutExtension(PathUtil.getFileName(target.path.toString()))
-                    if (selected == DafnyOperation.RUN) stem else "${selected.label} $stem"
-                }
-            }
+        val name = PathUtil.getFileName(filePath).takeIf(String::isNotBlank) ?: return null
+        val selected = operation
+        if (name == DAFNY_PROJECT_FILE_NAME) {
+            val directory = PathUtil.getFileName(PathUtil.getParentPath(filePath)).ifEmpty { name }
+            return "${selected.label} $directory"
         }
-        return filePath.takeIf(String::isNotBlank)?.let { FileUtilRt.getNameWithoutExtension(PathUtil.getFileName(it)) }
+        val stem = FileUtilRt.getNameWithoutExtension(name)
+        return if (selected == DafnyOperation.RUN) stem else "${selected.label} $stem"
     }
 
     override fun getConfigurationEditor(): SettingsEditor<DafnyRunConfiguration> = DafnyRunEditor(project)
 
     override fun checkConfiguration() {
-        val rawOperation = options.operation
-        if (!rawOperation.isNullOrBlank() && DafnyOperation.fromId(rawOperation) == null) {
-            throw RuntimeConfigurationError("Unknown Dafny operation: $rawOperation")
-        }
-        if (resolveTarget() == null) {
-            throw RuntimeConfigurationError("Choose an existing Dafny source file or dfyconfig.toml.")
-        }
+        if (resolvedOperation() == null) throw RuntimeConfigurationError(unknownOperationMessage())
+        if (targetPath() == null) throw RuntimeConfigurationError(INVALID_TARGET)
     }
 
     override fun getState(executor: Executor, environment: ExecutionEnvironment) = object : CommandLineState(environment) {
@@ -166,21 +108,31 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
             .also { ProcessTerminatedListener.attach(it) }
     }
 
-    internal fun commandLine(): GeneralCommandLine = invocation().toCommandLine()
-
-    internal fun invocation(): DafnyInvocation {
-        val selected = resolvedOperation()
-            ?: throw ExecutionException("Unknown Dafny operation: ${options.operation}")
-        val target = resolveTarget()
-            ?: throw ExecutionException("Choose an existing Dafny source file or dfyconfig.toml.")
+    internal fun commandLine(): GeneralCommandLine {
+        val selected = resolvedOperation() ?: throw ExecutionException(unknownOperationMessage())
+        val target = targetPath() ?: throw ExecutionException(INVALID_TARGET)
         val configuredPath = DafnySettings.getInstance(project).state.executablePath
         val executable = findDafny(configuredPath) ?: throw ExecutionException(
             "Dafny was not found on PATH. Install Dafny 4, or set its path in Settings | Languages & Frameworks | Dafny."
         )
-        return DafnyInvocation(selected, target, ParametersListUtil.parse(dafnyOptions), executable)
+        return GeneralCommandLine(executable.toString(), selected.id)
+            .withParameters(ParametersListUtil.parse(dafnyOptions))
+            .withParameters(target.toString())
+            .withWorkingDirectory(target.parent)
     }
 
-    internal fun resolveTarget(): DafnyTarget? = DafnyTarget.resolve(filePath)
+    private fun targetPath(): Path? {
+        val path = try {
+            Path.of(filePath)
+        } catch (_: InvalidPathException) {
+            return null
+        }
+        if (!path.isAbsolute) return null
+        val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path) ?: return null
+        return file.takeIf { it.isDafnyTargetFile() }?.toNioPath()
+    }
+
+    private fun unknownOperationMessage() = "Unknown Dafny operation: ${options.operation}"
 
     internal fun resolvedOperation(): DafnyOperation? {
         val raw = options.operation
@@ -188,12 +140,15 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
     }
 }
 
+private fun VirtualFile.isDafnyTargetFile(): Boolean =
+    isDafnyProjectFile() || (isValid && isInLocalFileSystem && !isDirectory && fileType == DafnyFileType)
+
 private class DafnyRunEditor(project: Project) : SettingsEditor<DafnyRunConfiguration>() {
     private val operation = ComboBox(DafnyOperation.entries.toTypedArray())
     private val source = TextFieldWithBrowseButton().apply {
         addBrowseFolderListener(project, FileChooserDescriptorFactory.singleFile()
             .withTitle("Dafny File")
-            .withFileFilter { it.fileType == DafnyFileType || it.name == DafnyTarget.PROJECT_FILE_NAME })
+            .withFileFilter { it.isDafnyTargetFile() })
     }
     private val arguments = JBTextField()
     private val form = panel {

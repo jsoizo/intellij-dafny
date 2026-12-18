@@ -46,7 +46,7 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
         assertEquals("Hello World", config.name)
         assertEquals(DafnyOperation.RUN, config.operation)
         assertEquals(testDafny.toString(), command.exePath)
-        assertEquals(listOf("run", "--target", "java", "--use-basename-for-filename=false", source.toString()), command.parametersList.list)
+        assertEquals(listOf("run", "--target", "java", source.toString()), command.parametersList.list)
         assertEquals(directory, command.workingDirectory)
         assertNotNull(ProgramRunner.getRunner(DefaultRunExecutor.EXECUTOR_ID, config))
     }
@@ -72,14 +72,14 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
 
         assertEquals(DafnyOperation.RUN, config.operation)
         assertEquals("Hello World", config.name)
-        assertEquals(listOf("run", "--target", "java", "--use-basename-for-filename=false", source.toString()), command.parametersList.list)
+        assertEquals(listOf("run", "--target", "java", source.toString()), command.parametersList.list)
         assertEquals(directory, command.workingDirectory)
     }
 
     fun testEveryOperationBuildsTheDocumentedCommandLineForSourceAndProjectTargets() {
         val directory = tempDirectory("dafny-commands")
         val source = write(directory.resolve("Main.dfy"), "method Main() {}")
-        val project = write(directory.resolve(DafnyTarget.PROJECT_FILE_NAME), "includes = [\"Main.dfy\"]\n")
+        val project = write(directory.resolve(DAFNY_PROJECT_FILE_NAME), "includes = [\"Main.dfy\"]\n")
 
         for (targetPath in listOf(source, project)) {
             for (selectedOperation in DafnyOperation.entries) {
@@ -95,7 +95,7 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
                 assertEquals(selectedOperation, config.operation)
                 assertEquals(testDafny.toString(), command.exePath)
                 assertEquals(
-                    listOf(selectedOperation.id, "--target", "py", "--use-basename-for-filename=false", targetPath.toString()),
+                    listOf(selectedOperation.id, "--target", "py", targetPath.toString()),
                     command.parametersList.list,
                 )
                 assertEquals(directory, command.workingDirectory)
@@ -122,14 +122,14 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
         write(directory.resolve("other.toml"), "")
         write(directory.resolve("notes.txt"), "")
         Files.createDirectory(directory.resolve("nested"))
-        Files.createDirectory(directory.resolve(DafnyTarget.PROJECT_FILE_NAME))
+        Files.createDirectory(directory.resolve(DAFNY_PROJECT_FILE_NAME))
 
         val invalidPaths = listOf(
             directory.resolve("missing.dfy").toString(),
             directory.resolve("nested").toString(),
             directory.resolve("other.toml").toString(),
             directory.resolve("notes.txt").toString(),
-            directory.resolve(DafnyTarget.PROJECT_FILE_NAME).toString(),
+            directory.resolve(DAFNY_PROJECT_FILE_NAME).toString(),
             "relative/Main.dfy",
             "bad\u0000path",
         )

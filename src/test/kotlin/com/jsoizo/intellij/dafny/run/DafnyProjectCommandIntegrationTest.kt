@@ -63,7 +63,7 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
         assertFalse(text, text.contains("Excluded"))
     }
 
-    fun testVerifyFailureReportsDirectoryDiagnosticsAndExitCode4() {
+    fun testVerifyFailureReportsSourceAndExitsWithCode4() {
         val directory = tempProject("dafny-project-failure")
         writeConfig(directory)
         write(directory.resolve("src/Excluded.dfy"), "method ExcludedFailure() {\n  assert false;\n}\n")
@@ -83,20 +83,19 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
         val text = output.stdout + output.stderr
 
         assertEquals(text, 4, output.exitCode)
-        assertTrue(text, Regex("""src/Related\.dfy\(\d+,\d+\): Error:""").containsMatchIn(text))
+        assertTrue(text, Regex("""(?m)^src/Related\.dfy\(\d+,\d+\): Error:""").containsMatchIn(text))
         assertFalse(text, text.contains("Excluded"))
     }
 
     private fun writeConfig(directory: Path) {
         write(
-            directory.resolve(DafnyTarget.PROJECT_FILE_NAME),
+            directory.resolve(DAFNY_PROJECT_FILE_NAME),
             """
                 includes = ["src/**/*.dfy"]
                 excludes = ["src/Excluded.dfy"]
 
                 [options]
                 function-syntax = "3"
-                use-basename-for-filename = true
             """.trimIndent() + "\n",
         )
     }
@@ -105,7 +104,7 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
         ConfigurationTypeUtil.findConfigurationType(DafnyRunConfigurationType::class.java)
             .createTemplateConfiguration(project)
             .apply {
-                filePath = directory.resolve(DafnyTarget.PROJECT_FILE_NAME).toString()
+                filePath = directory.resolve(DAFNY_PROJECT_FILE_NAME).toString()
                 operation = DafnyOperation.VERIFY
             }
 

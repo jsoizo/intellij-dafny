@@ -33,7 +33,7 @@ class DafnyProjectConfigurationProducerTest : BasePlatformTestCase() {
 
     fun testProjectConfigContextProducesVerifyBuildAndRunConfigurations() {
         val directory = tempDirectory("dafny-project-producer")
-        val configFile = psiFile(write(directory.resolve("project/${DafnyTarget.PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n"))
+        val configFile = psiFile(write(directory.resolve("project/${DAFNY_PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n"))
 
         val configurations = projectConfigurations(configFile)
 
@@ -61,7 +61,7 @@ class DafnyProjectConfigurationProducerTest : BasePlatformTestCase() {
 
     fun testProjectProducersMatchOnlyTheirOperation() {
         val directory = tempDirectory("dafny-project-matching")
-        val configFile = psiFile(write(directory.resolve("project/${DafnyTarget.PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n"))
+        val configFile = psiFile(write(directory.resolve("project/${DAFNY_PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n"))
         val context = ConfigurationContext(configFile)
         val configurations = projectConfigurations(configFile)
         val producers = listOf(
@@ -122,7 +122,7 @@ class DafnyProjectConfigurationProducerTest : BasePlatformTestCase() {
     private fun projectConfigurations(file: PsiFile): Map<DafnyOperation, DafnyRunConfiguration> =
         ConfigurationContext(file).configurationsFromContext.orEmpty()
             .mapNotNull { it.configuration as? DafnyRunConfiguration }
-            .filter { it.filePath.endsWith(DafnyTarget.PROJECT_FILE_NAME) }
+            .filter { it.filePath.endsWith(DAFNY_PROJECT_FILE_NAME) }
             .associateBy { it.operation }
 
     private fun configuration(): DafnyRunConfiguration =

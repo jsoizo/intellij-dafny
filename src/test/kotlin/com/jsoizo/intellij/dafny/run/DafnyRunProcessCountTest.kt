@@ -30,7 +30,7 @@ class DafnyRunProcessCountTest : BasePlatformTestCase() {
         val log = directory.resolve("invocations.log")
         DafnySettings.getInstance(project).update { it.copy(executablePath = fakeDafny(directory, log).toString()) }
 
-        val configFile = psiFile(write(directory.resolve("project/${DafnyTarget.PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n"))
+        val configFile = psiFile(write(directory.resolve("project/${DAFNY_PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n"))
         val sourceFile = psiFile(write(directory.resolve("Hello World.dfy"), "method Main() {}"))
         val projectContext = ConfigurationContext(configFile)
         val projectConfigurations = projectContext.configurationsFromContext.orEmpty()
@@ -70,7 +70,7 @@ class DafnyRunProcessCountTest : BasePlatformTestCase() {
         val directory = tempDirectory("dafny-process-count-run")
         val log = directory.resolve("invocations.log")
         val source = write(directory.resolve("Hello World.dfy"), "method Main() {}")
-        val projectFile = write(directory.resolve(DafnyTarget.PROJECT_FILE_NAME), "includes = [\"*.dfy\"]\n")
+        val projectFile = write(directory.resolve(DAFNY_PROJECT_FILE_NAME), "includes = [\"*.dfy\"]\n")
         DafnySettings.getInstance(project).update { it.copy(executablePath = fakeDafny(directory, log).toString()) }
 
         val executions = listOf(
@@ -93,7 +93,7 @@ class DafnyRunProcessCountTest : BasePlatformTestCase() {
             val newCalls = selectedCalls.drop(previousCallCount)
             assertEquals("$operation on $target: $newCalls", 1, newCalls.size)
             assertEquals(
-                listOf(operation.id, "--use-basename-for-filename=false", target.toString()),
+                listOf(operation.id, target.toString()),
                 newCalls.single(),
             )
             previousCallCount = selectedCalls.size

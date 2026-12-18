@@ -27,10 +27,9 @@ To change the target, open **Run | Edit Configurations** and enter an option suc
 
 To verify, build, or run a Dafny project, open or select `dfyconfig.toml` and choose **Verify**, **Build**, or **Run** from its context menu.
 Each command runs `dafny verify`, `dafny build`, or `dafny run` from the directory containing `dfyconfig.toml`, with the absolute path to that file as the target.
-Dafny reads `includes`, `excludes`, and `[options]` from `dfyconfig.toml`; the plugin does not parse the file.
-The plugin passes your **Dafny options** first, then `--use-basename-for-filename=false`, so project diagnostics include the directory path even if `dfyconfig.toml` sets `use-basename-for-filename = true`.
+Dafny reads `includes`, `excludes`, and `[options]` from `dfyconfig.toml`.
 You can also add a Dafny run configuration in **Run | Edit Configurations**, select its operation, and enter a `.dfy` file or a file named exactly `dfyconfig.toml` in **Dafny file**.
-A `.dfy` file runs with **Run**; use a Dafny project configuration for **Verify** and **Build** over several files.
+The `.dfy` editor context menu creates a **Run** configuration for that file.
 
 ### Language server
 
