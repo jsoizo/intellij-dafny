@@ -10,6 +10,9 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.LspClientManager
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.jsoizo.intellij.dafny.domain.DafnyVerifiable
+import com.jsoizo.intellij.dafny.domain.DocumentUri
+import com.jsoizo.intellij.dafny.domain.SourcePosition
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentPositionParams
@@ -27,9 +30,9 @@ internal interface DafnyLanguageServer : LanguageServer {
 
 internal typealias DafnySymbolRequest = DafnyLanguageServer.(TextDocumentPositionParams) -> CompletableFuture<Boolean>
 
-internal fun sendSymbolRequest(project: Project, uri: String, position: Position, request: DafnySymbolRequest) {
+internal fun sendSymbolRequest(project: Project, uri: DocumentUri, position: SourcePosition, request: DafnySymbolRequest) {
     val client = LspClientManager.getInstance(project).getClients(DafnyLspIntegrationProvider::class.java).firstOrNull() ?: return
-    val params = TextDocumentPositionParams(TextDocumentIdentifier(uri), position)
+    val params = TextDocumentPositionParams(TextDocumentIdentifier(uri.value), Position(position.line, position.character))
     ApplicationManager.getApplication().executeOnPooledThread {
         client.sendRequestSync { (it as DafnyLanguageServer).request(params) }
     }
@@ -37,10 +40,7 @@ internal fun sendSymbolRequest(project: Project, uri: String, position: Position
 
 @RequiresEdt
 internal fun methodAtCaret(project: Project, editor: Editor, file: VirtualFile): DafnyVerifiable? {
-    val caretLine = editor.caretModel.logicalPosition.line
-    return DafnyVerificationStatusService.getInstance(project).verifiables(file)
-        .filter { it.nameStart.line <= caretLine }
-        .maxWithOrNull(compareBy({ it.nameStart.line }, { it.nameStart.character }))
+    return DafnyVerificationStatusService.getInstance(project).methodAtCaret(file, editor.caretModel.logicalPosition.line)
 }
 
 internal sealed class DafnyMethodAtCaretAction(private val request: DafnySymbolRequest) : DumbAwareAction() {
@@ -58,12 +58,12 @@ internal sealed class DafnyMethodAtCaretAction(private val request: DafnySymbolR
         sendSymbolRequest(project, uri, position, request)
     }
 
-    private fun target(e: AnActionEvent): Pair<String, Position>? {
+    private fun target(e: AnActionEvent): Pair<DocumentUri, SourcePosition>? {
         val project = e.project ?: return null
         val editor = e.getData(CommonDataKeys.EDITOR) ?: return null
         val file = e.getData(CommonDataKeys.VIRTUAL_FILE) ?: return null
         val method = methodAtCaret(project, editor, file) ?: return null
-        return DafnyLspClientDescriptor(project).getFileUri(file) to method.nameStart
+        return DocumentUri(DafnyLspClientDescriptor(project).getFileUri(file)) to method.nameStart
     }
 }
 
