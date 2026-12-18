@@ -18,13 +18,16 @@ internal class DafnyRunConfigurationProducer : LazyRunConfigurationProducer<Dafn
     ): Boolean {
         val file = sourceFile(context) ?: return false
         configuration.filePath = file.virtualFile.path
+        configuration.operation = DafnyOperation.RUN
         configuration.setGeneratedName()
         sourceElement.set(file)
         return true
     }
 
-    override fun isConfigurationFromContext(configuration: DafnyRunConfiguration, context: ConfigurationContext): Boolean =
-        configuration.filePath == sourceFile(context)?.virtualFile?.path
+    override fun isConfigurationFromContext(configuration: DafnyRunConfiguration, context: ConfigurationContext): Boolean {
+        val file = sourceFile(context) ?: return false
+        return configuration.resolvedOperation() == DafnyOperation.RUN && configuration.filePath == file.virtualFile.path
+    }
 
     private fun sourceFile(context: ConfigurationContext): DafnyFile? =
         (context.psiLocation?.containingFile as? DafnyFile)?.takeIf { it.virtualFile?.isInLocalFileSystem == true }

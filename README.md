@@ -25,6 +25,12 @@ The plugin runs `dafny run` from the directory containing the file and shows the
 Dafny verifies the program before running it. Install the toolchain for your target, such as the .NET SDK for the default C# target.
 To change the target, open **Run | Edit Configurations** and enter an option such as `--target js` in **Dafny options**.
 
+To verify, build, or run a Dafny project, open or select `dfyconfig.toml` and choose **Verify**, **Build**, or **Run** from its context menu.
+Each command runs `dafny verify`, `dafny build`, or `dafny run` from the directory containing `dfyconfig.toml`, with the absolute path to that file as the target.
+Dafny reads `includes`, `excludes`, and `[options]` from `dfyconfig.toml`.
+You can also add a Dafny run configuration in **Run | Edit Configurations**, select its operation, and enter a `.dfy` file or a file named exactly `dfyconfig.toml` in **Dafny file**.
+The `.dfy` editor context menu creates a **Run** configuration for that file.
+
 ### Language server
 
 When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny server`) and shows what it reports:
