@@ -5,6 +5,11 @@ import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.editor.LogicalPosition
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.jsoizo.intellij.dafny.domain.DafnyVerifiable
+import com.jsoizo.intellij.dafny.domain.DafnyVerificationStatus
+import com.jsoizo.intellij.dafny.domain.DocumentUri
+import com.jsoizo.intellij.dafny.domain.SourcePosition
+import com.jsoizo.intellij.dafny.domain.VerificationEvent
 import org.eclipse.lsp4j.Position
 
 class DafnyVerificationActionsTest : BasePlatformTestCase() {
@@ -22,7 +27,7 @@ class DafnyVerificationActionsTest : BasePlatformTestCase() {
         for ((caret, expected) in cases) {
             myFixture.editor.caretModel.moveToLogicalPosition(caret)
 
-            assertEquals(caret.toString(), expected, methodAtCaret(project, myFixture.editor, myFixture.file.virtualFile)?.nameStart)
+            assertEquals(caret.toString(), expected?.toSourcePosition(), methodAtCaret(project, myFixture.editor, myFixture.file.virtualFile)?.nameStart)
         }
     }
 
@@ -59,8 +64,8 @@ class DafnyVerificationActionsTest : BasePlatformTestCase() {
 
     private fun showStatus(lineOffset: Int = 0) {
         val uri = DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile)
-        val verifiables = listOf(ABS, GOOD).map { DafnyVerifiable(Position(it.line + lineOffset, it.character), DafnyVerificationStatus.STALE) }
-        DafnyVerificationStatusService.getInstance(project).show(DafnySymbolStatus(uri, verifiables))
+        val verifiables = listOf(ABS, GOOD).map { DafnyVerifiable(SourcePosition(it.line + lineOffset, it.character), DafnyVerificationStatus.STALE) }
+        DafnyVerificationStatusService.getInstance(project).dispatch(VerificationEvent.Symbols(DocumentUri(uri), verifiables))
     }
 
     private companion object {
