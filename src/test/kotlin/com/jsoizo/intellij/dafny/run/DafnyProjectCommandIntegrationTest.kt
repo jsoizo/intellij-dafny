@@ -1,7 +1,13 @@
 package com.jsoizo.intellij.dafny.run
 
 import com.intellij.execution.configurations.ConfigurationTypeUtil
+import com.intellij.execution.executors.DefaultRunExecutor
+import com.intellij.execution.impl.ConsoleViewImpl
+import com.intellij.execution.runners.ExecutionEnvironmentBuilder
+import com.intellij.execution.runners.ProgramRunner
 import com.intellij.execution.util.ExecUtil
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.jsoizo.intellij.dafny.lsp.DafnySettings
@@ -11,8 +17,6 @@ import java.nio.file.Path
 
 class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
     private val directories = mutableListOf<Path>()
-
-    override fun runInDispatchThread(): Boolean = false
 
     override fun setUp() {
         super.setUp()
@@ -63,7 +67,7 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
         assertFalse(text, text.contains("Excluded"))
     }
 
-    fun testVerifyFailureReportsSourceAndExitsWithCode4() {
+    fun testVerifyConsoleLinksErrorAndRelatedLocation() {
         val directory = tempProject("dafny-project-failure")
         writeConfig(directory)
         write(directory.resolve("src/Excluded.dfy"), "method ExcludedFailure() {\n  assert false;\n}\n")
@@ -71,20 +75,54 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
             directory.resolve("src/Related.dfy"),
             """
                 method PostconditionFailure()
-                  ensures false
+                ${'\t'}ensures false
                 {
                 }
             """.trimIndent() + "\n",
         )
 
-        val config = verifyConfiguration(directory)
-        config.checkConfiguration()
-        val output = ExecUtil.execAndGetOutput(config.commandLine(), 120_000)
-        val text = output.stdout + output.stderr
+        val config = verifyConfiguration(directory).apply {
+            dafnyOptions = "--use-basename-for-filename=true"
+        }
+        val source = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(directory.resolve("src/Related.dfy")))
+        val editorManager = FileEditorManager.getInstance(project)
+        assertFalse(editorManager.isFileOpen(source))
+        val executor = DefaultRunExecutor.getRunExecutorInstance()
+        val environment = ExecutionEnvironmentBuilder.create(executor, config).build()
+        val runner = requireNotNull(ProgramRunner.getRunner(executor.id, config))
+        val execution = config.getState(executor, environment).execute(executor, runner)
+        val console = assertInstanceOf(execution.executionConsole, ConsoleViewImpl::class.java)
+        try {
+            console.component
+            execution.processHandler.startNotify()
+            assertTrue("Dafny process did not finish", execution.processHandler.waitFor(30_000))
+            assertEquals(4, execution.processHandler.exitCode)
+            console.flushDeferredText()
+            console.waitAllRequests()
+            val text = console.text
+            assertFalse(text, text.contains("Excluded"))
+            val hyperlinks = requireNotNull(console.getHyperlinks())
+            hyperlinks.waitForPendingFilters(5_000)
 
-        assertEquals(text, 4, output.exitCode)
-        assertTrue(text, Regex("""(?m)^src/Related\.dfy\(\d+,\d+\): Error:""").containsMatchIn(text))
-        assertFalse(text, text.contains("Excluded"))
+            val diagnosticStart = text.indexOf("src/Related.dfy(3,0): Error:")
+            val relatedStart = text.indexOf("src/Related.dfy(2,9): Related location:")
+            assertTrue(text, diagnosticStart >= 0)
+            assertTrue(text, relatedStart >= 0)
+            val errorLink = requireNotNull(hyperlinks.getHyperlinkAt(diagnosticStart))
+            val relatedLink = requireNotNull(hyperlinks.getHyperlinkAt(relatedStart))
+
+            errorLink.navigate(project)
+            assertTrue(editorManager.isFileOpen(source))
+            assertDescriptorOpensAt(descriptorFrom(errorLink), source, 2, 0)
+            relatedLink.navigate(project)
+            val editor = requireNotNull(editorManager.selectedTextEditor)
+            assertDescriptorOpensAt(descriptorFrom(relatedLink), source, 1, 9)
+            val offset = editor.caretModel.offset
+            assertEquals("false", editor.document.text.substring(offset, offset + 5))
+        } finally {
+            editorManager.closeFile(source)
+            console.dispose()
+        }
     }
 
     private fun writeConfig(directory: Path) {

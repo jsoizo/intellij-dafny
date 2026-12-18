@@ -31,6 +31,11 @@ Dafny reads `includes`, `excludes`, and `[options]` from `dfyconfig.toml`.
 You can also add a Dafny run configuration in **Run | Edit Configurations**, select its operation, and enter a `.dfy` file or a file named exactly `dfyconfig.toml` in **Dafny file**.
 The `.dfy` editor context menu creates a **Run** configuration for that file.
 
+In the Run tool window, click a diagnostic location such as `src/Related.dfy(3,0)` to open the source at that position.
+Errors, warnings, info messages, and related locations can link to existing local files.
+Relative paths resolve from the command's working directory.
+The plugin passes `--use-basename-for-filename=false` so Dafny includes the path needed to resolve files in subdirectories.
+
 ### Language server
 
 When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny server`) and shows what it reports:

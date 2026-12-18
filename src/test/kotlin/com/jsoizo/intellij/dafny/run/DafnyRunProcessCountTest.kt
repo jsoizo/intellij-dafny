@@ -93,7 +93,7 @@ class DafnyRunProcessCountTest : BasePlatformTestCase() {
             val newCalls = selectedCalls.drop(previousCallCount)
             assertEquals("$operation on $target: $newCalls", 1, newCalls.size)
             assertEquals(
-                listOf(operation.id, target.toString()),
+                listOf(operation.id, "--use-basename-for-filename=false", target.toString()),
                 newCalls.single(),
             )
             previousCallCount = selectedCalls.size

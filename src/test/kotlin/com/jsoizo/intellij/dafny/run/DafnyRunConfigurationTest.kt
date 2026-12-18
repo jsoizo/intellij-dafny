@@ -46,7 +46,7 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
         assertEquals("Hello World", config.name)
         assertEquals(DafnyOperation.RUN, config.operation)
         assertEquals(testDafny.toString(), command.exePath)
-        assertEquals(listOf("run", "--target", "java", source.toString()), command.parametersList.list)
+        assertEquals(listOf("run", "--target", "java", "--use-basename-for-filename=false", source.toString()), command.parametersList.list)
         assertEquals(directory, command.workingDirectory)
         assertNotNull(ProgramRunner.getRunner(DefaultRunExecutor.EXECUTOR_ID, config))
     }
@@ -72,7 +72,7 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
 
         assertEquals(DafnyOperation.RUN, config.operation)
         assertEquals("Hello World", config.name)
-        assertEquals(listOf("run", "--target", "java", source.toString()), command.parametersList.list)
+        assertEquals(listOf("run", "--target", "java", "--use-basename-for-filename=false", source.toString()), command.parametersList.list)
         assertEquals(directory, command.workingDirectory)
     }
 
@@ -95,7 +95,7 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
                 assertEquals(selectedOperation, config.operation)
                 assertEquals(testDafny.toString(), command.exePath)
                 assertEquals(
-                    listOf(selectedOperation.id, "--target", "py", targetPath.toString()),
+                    listOf(selectedOperation.id, "--target", "py", "--use-basename-for-filename=false", targetPath.toString()),
                     command.parametersList.list,
                 )
                 assertEquals(directory, command.workingDirectory)
