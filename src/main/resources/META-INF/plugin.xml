@@ -9,7 +9,8 @@
       <li>Comment with Line Comment and Comment with Block Comment</li>
       <li>Brace matching and automatic closing</li>
       <li>Spellchecking in comments</li>
-      <li>Run Dafny files from the editor and view output in the Run tool window</li>
+      <li>Run Dafny files and verify, build, or run Dafny projects from <code>dfyconfig.toml</code>,
+        with output in the Run tool window</li>
       <li>Syntax, type, and verification errors from the Dafny language server.
         Dafny verifies a file when you save it by default.</li>
       <li>The verification state of each method in the gutter.
@@ -61,5 +62,8 @@
                 implementation="com.jsoizo.intellij.dafny.editor.DafnyEnterAfterUnmatchedBraceHandler"/>
         <configurationType implementation="com.jsoizo.intellij.dafny.run.DafnyRunConfigurationType"/>
         <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyRunConfigurationProducer"/>
+        <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyProjectVerifyConfigurationProducer"/>
+        <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyProjectBuildConfigurationProducer"/>
+        <runConfigurationProducer implementation="com.jsoizo.intellij.dafny.run.DafnyProjectRunConfigurationProducer"/>
     </extensions>
 </idea-plugin>
