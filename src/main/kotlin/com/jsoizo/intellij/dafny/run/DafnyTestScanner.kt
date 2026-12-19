@@ -9,7 +9,6 @@ import com.jsoizo.intellij.dafny.lexer.DafnyTokenTypes as T
 import com.jsoizo.intellij.dafny.psi.DafnyFile
 
 internal data class DafnyTestDeclaration(
-    val name: String,
     val qualifiedName: String,
     val nameOffset: Int,
 )
@@ -79,7 +78,6 @@ internal fun findDafnyTests(text: CharSequence): List<DafnyTestDeclaration> {
                 if (pending.hasTest) {
                     tests.add(
                         DafnyTestDeclaration(
-                            name = tokenText,
                             qualifiedName = modulePrefix(frames) + tokenText,
                             nameOffset = tokenStart,
                         ),

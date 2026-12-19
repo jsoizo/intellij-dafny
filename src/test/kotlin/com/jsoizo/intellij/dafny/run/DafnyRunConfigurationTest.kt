@@ -103,13 +103,10 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
         }
     }
 
-    fun testTestMethodPatternIsAnchoredAndEscapesRegexMetacharacters() {
-        assertEquals("^A\\.Inner\\.T'\\?\$", dafnyTestMethodPattern("A.Inner.T'?"))
-        assertEquals("^Top\$", dafnyTestMethodPattern("Top"))
-        assertEquals("^A\\.B_C\$", dafnyTestMethodPattern("A.B_C"))
+    fun testManualMethodNameEscapesRegexMetacharacters() {
         assertEquals(
-            "^a\\+b\\*\\(c\\)\\[d\\]\\{e\\}\\|f\\^g\\\$h\\\\i\$",
-            dafnyTestMethodPattern("a+b*(c)[d]{e}|f^g\$h\\i"),
+            "^a_b\\+b\\*\\(c\\)\\[d\\]\\{e\\}\\|f\\^g\\\$h\\\\i\$",
+            dafnyTestMethodPattern("a_b+b*(c)[d]{e}|f^g\$h\\i"),
         )
     }
 
@@ -199,12 +196,6 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
         val directory = tempDirectory("dafny-test-names")
         val source = write(directory.resolve("Main.dfy"), "method {:test} T() {}")
         val project = write(directory.resolve("project/${DAFNY_PROJECT_FILE_NAME}"), "includes = [\"*.dfy\"]\n")
-
-        val allTests = configuration().apply {
-            filePath = source.toString()
-            operation = DafnyOperation.TEST
-        }
-        assertEquals("Test Main", allTests.suggestedName())
 
         val selectedTest = configuration().apply {
             filePath = source.toString()

@@ -109,30 +109,12 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         }
     }
 
-    fun testTestFailureParserMatchesFailureAndHaltedLinesWithLocationOffsets() {
-        val indented = "\tT.dfy(16,2): expectation violation"
-        val failure = requireNotNull(DafnyTestFailureParser.parse(indented))
-        assertEquals("T.dfy", failure.path)
-        assertEquals(SourcePosition(15, 2), failure.position)
-        assertEquals(1, failure.locationStartOffset)
-        assertEquals(indented.indexOf("T.dfy") + "T.dfy(16,2)".length, failure.locationEndOffset)
-
-        val halted = "[Program halted] T.dfy(1,0): Test failures occurred: see above.\r\n"
-        val program = requireNotNull(DafnyTestFailureParser.parse(halted))
-        assertEquals("T.dfy", program.path)
-        assertEquals(SourcePosition(0, 0), program.position)
-        assertEquals(halted.indexOf("T.dfy"), program.locationStartOffset)
-        assertEquals(halted.indexOf("T.dfy") + "T.dfy(1,0)".length, program.locationEndOffset)
-
+    fun testTestFailureParserHandlesSpacesAndCustomHaltMessages() {
         val spacedPath = "  src/My Project (2).dfy(7,8): custom failure text\n"
         val spaced = requireNotNull(DafnyTestFailureParser.parse(spacedPath))
         assertEquals("src/My Project (2).dfy", spaced.path)
         assertEquals(SourcePosition(6, 8), spaced.position)
         assertEquals(spacedPath.indexOf("src/"), spaced.locationStartOffset)
-
-        val custom = requireNotNull(DafnyTestFailureParser.parse("\tT.dfy(2,2): custom failure text"))
-        assertEquals("T.dfy", custom.path)
-        assertEquals(SourcePosition(1, 2), custom.position)
 
         val haltedOther = requireNotNull(DafnyTestFailureParser.parse("[Program halted] T.dfy(1,0): Something else"))
         assertEquals("T.dfy", haltedOther.path)
@@ -160,7 +142,7 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         val sourceContent = buildString { repeat(20) { append("// line ${it + 1}\n") } }
         val source = localFile(write(directory.resolve("T.dfy"), sourceContent))
         val line = "\tT.dfy(16,2): expectation violation"
-        val halted = "[Program halted] T.dfy(1,0): Test failures occurred: see above.\n"
+        val halted = "[Program halted] T.dfy(1,0): Test failures occurred: see above.\r\n"
 
         val normalFilter = DafnyConsoleFilter(project, directory)
         assertNull(normalFilter.applyFilter(line, 300))

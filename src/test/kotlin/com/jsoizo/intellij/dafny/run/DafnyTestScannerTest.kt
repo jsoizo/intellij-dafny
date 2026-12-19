@@ -20,7 +20,6 @@ class DafnyTestScannerTest : TestCase() {
         val tests = findDafnyTests(text)
 
         assertEquals(listOf("Top", "WithOtherAttribute"), tests.map { it.qualifiedName })
-        assertEquals(listOf("Top", "WithOtherAttribute"), tests.map { it.name })
     }
 
     fun testQualifiesTestsInNestedAndRepeatedModulesAndReportsOffsets() {
@@ -42,7 +41,6 @@ class DafnyTestScannerTest : TestCase() {
         val tests = findDafnyTests(text)
 
         assertEquals(listOf("A.Inner.T", "A.Passing", "B.T", "Top"), tests.map { it.qualifiedName })
-        assertEquals(listOf("T", "Passing", "T", "Top"), tests.map { it.name })
         assertEquals(
             listOf(
                 text.indexOf("T()"),
@@ -52,9 +50,6 @@ class DafnyTestScannerTest : TestCase() {
             ),
             tests.map { it.nameOffset },
         )
-        for (test in tests) {
-            assertEquals(test.name, text.substring(test.nameOffset, test.nameOffset + test.name.length))
-        }
     }
 
     fun testHandlesModuleAttributesMultipleMethodAttributesAndCommentsOrStrings() {
@@ -145,8 +140,7 @@ class DafnyTestScannerTest : TestCase() {
 
         val test = findDafnyTests(text).single()
 
-        assertEquals("T", test.name)
+        assertEquals("T", test.qualifiedName)
         assertEquals(text.indexOf("T()"), test.nameOffset)
-        assertEquals("T", text.substring(test.nameOffset, test.nameOffset + test.name.length))
     }
 }

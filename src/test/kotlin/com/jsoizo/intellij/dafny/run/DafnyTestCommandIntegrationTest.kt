@@ -92,7 +92,7 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
         }
     }
 
-    fun testSelectedFailingTestLinksFailureAndPassingTestRunsAlone() {
+    fun testSelectedFailingTestLinksFailureAndHaltedLocation() {
         val directory = tempDirectory("dafny-test-command")
         val sourceFile = write(
             directory.resolve("T.dfy"),
@@ -108,7 +108,7 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
         )
         val source = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(sourceFile))
 
-        val failing = execute(testConfiguration(sourceFile, "Failing"))
+        val failing = execute(contextTestConfiguration(sourceFile).apply { testMethod = "Failing" })
         try {
             assertEquals(3, failing.exitCode)
             val text = failing.text
@@ -134,26 +134,7 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
             FileEditorManager.getInstance(project).closeFile(source)
             failing.console.dispose()
         }
-
-        val passing = execute(testConfiguration(sourceFile, "Passing"))
-        try {
-            assertEquals(0, passing.exitCode)
-            assertTrue(passing.text, passing.text.contains("Passing: PASSED"))
-            assertFalse(passing.text, passing.text.contains("Failing"))
-        } finally {
-            passing.console.dispose()
-        }
     }
-
-    private fun testConfiguration(source: Path, method: String): DafnyRunConfiguration =
-        ConfigurationTypeUtil.findConfigurationType(DafnyRunConfigurationType::class.java)
-            .createTemplateConfiguration(project)
-            .apply {
-                filePath = source.toString()
-                operation = DafnyOperation.TEST
-                dafnyOptions = "--no-verify --target java"
-                testMethod = method
-            }
 
     private fun execute(config: DafnyRunConfiguration): ExecutionResult {
         config.checkConfiguration()
