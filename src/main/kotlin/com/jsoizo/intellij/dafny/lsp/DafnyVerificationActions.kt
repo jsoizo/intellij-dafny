@@ -97,22 +97,22 @@ internal sealed class DafnyCounterExampleTraceAction(private val show: Boolean) 
     override fun update(e: AnActionEvent) {
         val target = target(e)
         e.presentation.isVisible = target != null
-        e.presentation.isEnabled = target?.let { (project, uri, _) ->
-            DafnyCounterExampleTraceService.getInstance(project).isShowing(uri) != show
+        e.presentation.isEnabled = target?.let { (project, file) ->
+            DafnyCounterExampleTraceService.getInstance(project).isShowing(file) != show
         } ?: false
     }
 
     override fun actionPerformed(e: AnActionEvent) {
-        val (project, uri, editor) = target(e) ?: return
+        val (project, file) = target(e) ?: return
         val service = DafnyCounterExampleTraceService.getInstance(project)
-        if (show) service.show(uri, editor.document) { sendCounterExampleRequest(project, uri) } else service.hide(uri)
+        if (show) service.show(file) { sendCounterExampleRequest(project, it) } else service.hide(file)
     }
 
-    private fun target(e: AnActionEvent): Triple<Project, DocumentUri, Editor>? {
+    private fun target(e: AnActionEvent): Pair<Project, VirtualFile>? {
         val project = e.project ?: return null
-        val editor = e.getData(CommonDataKeys.EDITOR) ?: return null
+        e.getData(CommonDataKeys.EDITOR) ?: return null
         val file = e.getData(CommonDataKeys.VIRTUAL_FILE)?.takeIf(::isDafnyFile) ?: return null
-        return Triple(project, DafnyEditorDocuments(project).uri(file), editor)
+        return project to file
     }
 }
 

@@ -6,13 +6,13 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
+import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -23,11 +23,34 @@ import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.jsoizo.intellij.dafny.domain.DocumentUri
 import com.jsoizo.intellij.dafny.domain.SourcePosition
+import kotlinx.collections.immutable.persistentHashMapOf
+import kotlinx.collections.immutable.toPersistentList
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 
-internal data class DafnyCounterExample(val position: SourcePosition, val assumption: String)
+internal class DafnyCounterExample private constructor(val position: SourcePosition, val assumption: String) {
+    companion object {
+        fun create(line: Int, character: Int, assumption: String): DafnyCounterExample? {
+            if (line < 0 || character < 0 || assumption.isBlank()) return null
+            return DafnyCounterExample(SourcePosition(line, character), assumption)
+        }
+    }
+}
+
+internal class CounterExampleTrace private constructor(items: List<DafnyCounterExample>) {
+    val items = items.toPersistentList()
+
+    companion object {
+        fun forDocument(document: Document, items: List<DafnyCounterExample>): CounterExampleTrace? {
+            val valid = items.filter { item ->
+                val (line, character) = item.position
+                line < document.lineCount && character <= document.getLineEndOffset(line) - document.getLineStartOffset(line)
+            }
+            return if (valid.isEmpty()) null else CounterExampleTrace(valid)
+        }
+    }
+}
 
 internal data class DafnyCounterExampleParams(
     val textDocument: TextDocumentIdentifier,
@@ -44,108 +67,117 @@ internal fun parseCounterExampleResponse(response: JsonElement): List<DafnyCount
         if (!item.isJsonObject) return@mapNotNull null
         val objectValue = item.asJsonObject
         val position = objectValue.get("position")?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-        val line = position.get("line")?.asNonNegativeInt() ?: return@mapNotNull null
-        val character = position.get("character")?.asNonNegativeInt() ?: return@mapNotNull null
+        val line = position.get("line")?.asInteger() ?: return@mapNotNull null
+        val character = position.get("character")?.asInteger() ?: return@mapNotNull null
         val assumption = objectValue.get("assumption")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
             ?: return@mapNotNull null
-        DafnyCounterExample(SourcePosition(line, character), assumption)
+        DafnyCounterExample.create(line, character, assumption)
     }
 }
 
-private fun JsonElement.asNonNegativeInt(): Int? {
+private fun JsonElement.asInteger(): Int? {
     if (!isJsonPrimitive || !asJsonPrimitive.isNumber) return null
-    return asJsonPrimitive.asString.toIntOrNull()?.takeIf { it >= 0 }
+    return asJsonPrimitive.asString.toIntOrNull()
 }
 
 @Service(Service.Level.PROJECT)
 internal class DafnyCounterExampleTraceService(private val project: Project) : Disposable {
     private val documents = DafnyEditorDocuments(project)
     private val renderer = DafnyCounterExampleRenderer(project)
-    private val states = mutableMapOf<DocumentUri, TraceState>()
+    private var states = persistentHashMapOf<VirtualFile, TraceState>()
 
     init {
+        EditorFactory.getInstance().eventMulticaster.addDocumentListener(object : DocumentListener {
+            override fun documentChanged(event: DocumentEvent) {
+                if (!ApplicationManager.getApplication().isDispatchThread || states.isEmpty()) return
+                val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
+                hide(file)
+            }
+        }, this)
         val connection = project.messageBus.connect(this)
         connection.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun after(events: List<VFileEvent>) {
                 if (states.isEmpty() || events.none { it.changesPath() }) return
-                for ((uri, state) in states.toMap()) {
-                    val file = FileDocumentManager.getInstance().getFile(state.document)
-                    if (file == null || !file.isValid || documents.uri(file) != uri) hide(uri)
+                for ((file, state) in states) {
+                    if (!file.isValid || documents.uri(file) != state.uri) hide(file)
                 }
             }
         })
         connection.subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
             override fun fileOpened(source: FileEditorManager, file: VirtualFile) {
-                if (!isDafnyFile(file)) return
-                val uri = documents.uri(file)
-                val state = states[uri] ?: return
-                if (state.items.isNotEmpty()) renderer.draw(uri, state.document, state.items)
+                val visible = states[file] as? Visible ?: return
+                val document = FileDocumentManager.getInstance().getDocument(file)
+                if (document?.modificationStamp == visible.stamp) renderer.draw(file, visible.trace) else hide(file)
+            }
+
+            override fun fileClosed(source: FileEditorManager, file: VirtualFile) {
+                if (states[file] is Loading && !source.isFileOpen(file)) hide(file)
             }
         })
     }
 
     @RequiresEdt
-    fun show(uri: DocumentUri, document: Document, request: () -> CompletableFuture<List<DafnyCounterExample>>) {
-        if (states.containsKey(uri)) return
-        val listener = object : DocumentListener {
-            override fun documentChanged(event: DocumentEvent) = hide(uri)
-        }
-        val state = TraceState(document)
-        states[uri] = state
-        document.addDocumentListener(listener, state.lifetime)
-
+    fun show(file: VirtualFile, request: (DocumentUri) -> CompletableFuture<List<DafnyCounterExample>>) {
+        if (file in states) return
+        val document = FileDocumentManager.getInstance().getCachedDocument(file) ?: return
+        val uri = documents.uri(file)
+        val stamp = document.modificationStamp
         val future = try {
-            request()
+            request(uri)
         } catch (error: RuntimeException) {
-            hide(uri)
             if (error is CancellationException) throw error
             return
         }
-        future.whenComplete { items, error ->
+        val loading = Loading(uri, stamp, future)
+        states = states.put(file, loading)
+        future.whenComplete { items, _ ->
             ApplicationManager.getApplication().invokeLater(
-                {
-                    finish(uri, state, if (error == null) items.orEmpty() else emptyList())
-                },
+                { finish(file, loading, items.orEmpty()) },
                 project.disposed,
             )
         }
     }
 
     @RequiresEdt
-    fun hide(uri: DocumentUri) {
-        val state = states.remove(uri) ?: return
-        Disposer.dispose(state.lifetime)
-        renderer.clear(uri)
+    fun hide(file: VirtualFile) {
+        val state = states[file] ?: return
+        states = states.remove(file)
+        when (state) {
+            is Loading -> state.future.cancel(false)
+            is Visible -> renderer.clear(file)
+        }
     }
 
     @RequiresEdt
-    fun isShowing(uri: DocumentUri): Boolean = states.containsKey(uri)
+    fun isShowing(file: VirtualFile): Boolean = file in states
 
     @RequiresEdt
-    fun clear() = states.keys.toList().forEach(::hide)
+    fun clear() = states.keys.forEach(::hide)
 
-    private fun finish(uri: DocumentUri, state: TraceState, items: List<DafnyCounterExample>) {
-        if (states[uri] !== state) return
-        val document = state.document
-        val validItems = items.filter { item ->
-            val line = item.position.line
-            item.assumption.isNotBlank() && line in 0 until document.lineCount &&
-                item.position.character in 0..(document.getLineEndOffset(line) - document.getLineStartOffset(line))
-        }
-        if (validItems.isEmpty()) {
-            hide(uri)
-            return
-        }
-        state.items = validItems
-        renderer.draw(uri, document, validItems)
+    @RequiresEdt
+    private fun finish(file: VirtualFile, loading: Loading, items: List<DafnyCounterExample>) {
+        if (states[file] !== loading) return
+        val trace = FileDocumentManager.getInstance().getCachedDocument(file)
+            ?.takeIf { it.modificationStamp == loading.stamp }
+            ?.let { CounterExampleTrace.forDocument(it, items) }
+        if (trace == null) return hide(file)
+        states = states.put(file, Visible(loading.uri, loading.stamp, trace))
+        renderer.draw(file, trace)
     }
 
     override fun dispose() = clear()
 
-    private class TraceState(val document: Document) {
-        val lifetime = Disposer.newDisposable()
-        var items: List<DafnyCounterExample> = emptyList()
+    private sealed interface TraceState {
+        val uri: DocumentUri
     }
+
+    private class Loading(
+        override val uri: DocumentUri,
+        val stamp: Long,
+        val future: CompletableFuture<List<DafnyCounterExample>>,
+    ) : TraceState
+
+    private class Visible(override val uri: DocumentUri, val stamp: Long, val trace: CounterExampleTrace) : TraceState
 
     private fun VFileEvent.changesPath() =
         this is VFileDeleteEvent || this is VFileMoveEvent ||
