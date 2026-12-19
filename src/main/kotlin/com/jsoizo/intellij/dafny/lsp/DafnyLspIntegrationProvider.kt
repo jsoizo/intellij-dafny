@@ -64,6 +64,7 @@ internal class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClient
                 {
                     DafnyVerificationStatusService.getInstance(project).dispatch(VerificationEvent.ServerStopped)
                     DafnyGhostHighlighter.getInstance(project).dispatch(GhostEvent.ServerStopped)
+                    DafnyCounterExampleTraceService.getInstance(project).clear()
                 },
                 project.disposed,
             )

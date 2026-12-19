@@ -41,6 +41,28 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
         }
     }
 
+    fun testShowingACounterExampleDisplaysTheDafnyServerTraceBesideItsSource() {
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.configureByText("abs.dfy", TWO_METHODS) }
+        await("every method to be stale after opening") {
+            gutterIcons().takeIf { it == mapOf(0 to DafnyVerificationStatus.STALE.icon, 6 to DafnyVerificationStatus.STALE.icon) }
+        }
+        EdtTestUtil.runInEdtAndWait<Throwable> {
+            myFixture.editor.caretModel.moveToLogicalPosition(LogicalPosition(3, 2))
+            myFixture.testAction(DafnyVerifyMethodAction())
+        }
+        await("Abs to fail") { gutterIcons()[0]?.takeIf { it == DafnyVerificationStatus.ERROR.icon } }
+
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.testAction(DafnyShowCounterExampleTraceAction()) }
+
+        val trace = await("the counterexample request to return displayable assumptions") {
+            counterExampleTexts().takeIf { it.isNotEmpty() }
+        }
+        assertTrue("Expected a source expression in the returned trace, got $trace", trace.any { it.contains("x") })
+
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.testAction(DafnyHideCounterExampleTraceAction()) }
+        assertEmpty(counterExampleTexts())
+    }
+
     fun testVerifyActionVerifiesOnlyTheMethodAtTheCaret() {
         EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.configureByText("abs.dfy", TWO_METHODS) }
         await("every method to be stale after opening") {
@@ -224,6 +246,11 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
             .filter { it.isValid && it.textAttributesKey == GHOST_CODE }
             .map { document.getText(it.textRange) }
             .sorted()
+    }
+
+    private fun counterExampleTexts(): List<String> = EdtTestUtil.runInEdtAndGet<List<String>, Throwable> {
+        myFixture.editor.inlayModel.getAfterLineEndElementsInRange(0, myFixture.editor.document.textLength)
+            .map { it.renderer.toString() }
     }
 
     private fun gutterIcons(): Map<Int, Icon> = EdtTestUtil.runInEdtAndGet<Map<Int, Icon>, Throwable> {
