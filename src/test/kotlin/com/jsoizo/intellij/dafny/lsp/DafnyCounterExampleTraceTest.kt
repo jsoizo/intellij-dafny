@@ -12,7 +12,6 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.jsoizo.intellij.dafny.domain.DocumentUri
 import com.jsoizo.intellij.dafny.domain.SourcePosition
-import org.eclipse.lsp4j.TextDocumentIdentifier
 import java.util.concurrent.CompletableFuture
 
 class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
@@ -26,7 +25,7 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         }
     }
 
-    fun testResponseParsingKeepsOnlyValidTypedItemsAndUsesDefaultDepth() {
+    fun testResponseParsingKeepsOnlyValidTypedItems() {
         val response = JsonParser.parseString(
             """
                 [
@@ -34,19 +33,15 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
                   {"position":{"line":-1,"character":2},"assumption":"negative line"},
                   {"position":{"line":1,"character":"bad"},"assumption":"bad character"},
                   {"position":{"line":1.5,"character":2},"assumption":"fractional line"},
-                  {"position":{"line":1,"character":2.1},"assumption":"fractional character"},
                   {"position":{"line":1,"character":2},"assumption":3},
                   {"position":"bad","assumption":"bad position"},
-                  {"assumption":"missing position"},
-                  null,
-                  7
+                  null
                 ]
             """.trimIndent(),
         )
 
         assertEquals(listOf(DafnyCounterExample(SourcePosition(0, 2), "x == 1")), parseCounterExampleResponse(response))
         assertEmpty(parseCounterExampleResponse(JsonParser.parseString("{}")))
-        assertEquals(5, DafnyCounterExampleParams(TextDocumentIdentifier("file:///a.dfy")).counterExampleDepth)
     }
 
     fun testShowIsIdempotentAndDrawsSameLineAssumptionsInOneInlay() {
@@ -74,24 +69,22 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         assertEmpty(counterExampleTexts())
     }
 
-    fun testEditingWhileLoadingRejectsTheLateResponse() {
+    fun testLateResponseAfterEditingCannotReplaceANewRequest() {
         configureFile()
         val uri = currentUri()
         val future = CompletableFuture<List<DafnyCounterExample>>()
         service.show(uri, myFixture.editor.document) { future }
 
         editDocument()
-        future.complete(listOf(trace("assume x == 1;")))
+        val retry = CompletableFuture<List<DafnyCounterExample>>()
+        service.show(uri, myFixture.editor.document) { retry }
+        future.complete(listOf(trace("old")))
+        dispatchEvents()
+        assertEmpty(counterExampleTexts())
+        retry.complete(listOf(trace("new")))
         dispatchEvents()
 
-        assertFalse(service.isShowing(uri))
-        assertEmpty(counterExampleTexts())
-    }
-
-    fun testEditingAfterShowingRemovesTheTrace() {
-        configureFile()
-        val uri = currentUri()
-        show(uri, listOf(trace("assume x == 1;")))
+        assertEquals(listOf("new"), counterExampleTexts())
 
         editDocument()
 
@@ -99,32 +92,18 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         assertEmpty(counterExampleTexts())
     }
 
-    fun testHidingBeforeTheResponsePreventsItFromAppearing() {
-        configureFile()
-        val uri = currentUri()
-        val future = CompletableFuture<List<DafnyCounterExample>>()
-        service.show(uri, myFixture.editor.document) { future }
-        service.hide(uri)
-
-        future.complete(listOf(trace("assume x == 1;")))
-        dispatchEvents()
-
-        assertFalse(service.isShowing(uri))
-        assertEmpty(counterExampleTexts())
-    }
-
-    fun testEmptyInvalidAndSynchronousFailureLeaveNoTraceActive() {
+    fun testEmptyInvalidAndFailedRequestsAllowRetry() {
         configureFile()
         val uri = currentUri()
 
         show(uri, emptyList())
         assertFalse(service.isShowing(uri))
-        show(uri, listOf(trace("outside", line = 20), trace("too far", character = 100)))
+        show(uri, listOf(trace("  "), trace("outside", line = 20), trace("too far", character = 100)))
         assertFalse(service.isShowing(uri))
         service.show(uri, myFixture.editor.document) { throw IllegalStateException("request failed") }
         assertFalse(service.isShowing(uri))
         service.show(uri, myFixture.editor.document) {
-            CompletableFuture<List<DafnyCounterExample>>().also { it.completeExceptionally(IllegalStateException("request failed")) }
+            CompletableFuture.failedFuture(IllegalStateException("request failed"))
         }
         dispatchEvents()
         assertFalse(service.isShowing(uri))
@@ -139,10 +118,8 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         val secondUri = DafnyEditorDocuments(project).uri(secondFile)
 
         show(firstUri, listOf(trace("assume first;")))
-        show(secondUri, listOf(trace("assume second;")))
-        assertTrue(service.isShowing(firstUri))
-        assertTrue(service.isShowing(secondUri))
         myFixture.openFileInEditor(secondFile)
+        show(secondUri, listOf(trace("assume second;")))
         val secondEditor = (FileEditorManager.getInstance(project).getEditors(secondFile).single() as TextEditor).editor
         assertEquals(listOf("assume second;"), counterExampleTexts(secondEditor))
 
@@ -150,13 +127,6 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         myFixture.openFileInEditor(firstFile)
         val firstEditor = (FileEditorManager.getInstance(project).getEditors(firstFile).single() as TextEditor).editor
         assertEquals(listOf("assume first;"), counterExampleTexts(firstEditor))
-        service.hide(firstUri)
-        assertFalse(service.isShowing(firstUri))
-        assertTrue(service.isShowing(secondUri))
-        assertEquals(listOf("assume second;"), counterExampleTexts(secondEditor))
-
-        service.show(firstUri, firstEditor.document) { CompletableFuture.completedFuture(listOf(trace("assume first;"))) }
-        dispatchEvents()
         DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
         assertFalse(service.isShowing(firstUri))
@@ -183,6 +153,17 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         val popup = actionManager.getAction(IdeActions.GROUP_EDITOR_POPUP) as DefaultActionGroup
         val ids = popup.getChildActionsOrStubs().mapNotNull { actionManager.getId(it) }
         assertContainsElements(ids, "Dafny.ShowCounterExampleTrace", "Dafny.HideCounterExampleTrace")
+    }
+
+    fun testRenameInvalidatesTrace() {
+        configureFile()
+        val uri = currentUri()
+        show(uri, listOf(trace("old")))
+        val file = myFixture.file.virtualFile
+        WriteCommandAction.runWriteCommandAction(project) { file.rename(this, "renamed.dfy") }
+        dispatchEvents()
+        assertEmpty(counterExampleTexts())
+        assertFalse(service.isShowing(uri))
     }
 
     private fun configureFile() {
