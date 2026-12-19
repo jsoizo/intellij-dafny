@@ -19,6 +19,7 @@ internal data class DafnyDiagnosticMatch(
     val path: String,
     val position: SourcePosition,
     val locationEndOffset: Int,
+    val locationStartOffset: Int = 0,
 )
 
 internal object DafnyDiagnosticParser {
@@ -41,6 +42,28 @@ internal object DafnyDiagnosticParser {
     }
 }
 
+internal object DafnyTestFailureParser {
+    private val TEST_FAILURE = Regex(
+        """(?:^[ \t]+|^\[Program halted][ \t]+)((.+?)\((\d+),(\d+)\)):\s*\S.*$""",
+    )
+
+    fun parse(line: String): DafnyDiagnosticMatch? {
+        val match = TEST_FAILURE.matchEntire(line.removeSuffix("\n").removeSuffix("\r")) ?: return null
+        val (location, path, lineNumber, columnNumber) = match.destructured
+        if (path.isBlank()) return null
+        val reportedLine = lineNumber.toIntOrNull() ?: return null
+        val column = columnNumber.toIntOrNull() ?: return null
+        if (reportedLine < 1) return null
+        val locationStart = match.groups[1]?.range?.first ?: return null
+        return DafnyDiagnosticMatch(
+            path = path,
+            position = SourcePosition(reportedLine - 1, column),
+            locationEndOffset = locationStart + location.length,
+            locationStartOffset = locationStart,
+        )
+    }
+}
+
 internal fun interface DafnyFileResolver {
     fun resolve(path: Path): VirtualFile?
 }
@@ -49,9 +72,14 @@ internal class DafnyConsoleFilter(
     private val project: Project,
     private val workingDirectory: Path,
     private val resolver: DafnyFileResolver = DafnyFileResolver { LocalFileSystem.getInstance().findFileByNioFile(it) },
+    private val matchTestFailures: Boolean = false,
 ) : Filter, DumbAware {
     override fun applyFilter(text: String, entireLength: Int): Filter.Result? {
-        val match = DafnyDiagnosticParser.parse(text) ?: return null
+        val match = if (matchTestFailures) {
+            DafnyTestFailureParser.parse(text) ?: DafnyDiagnosticParser.parse(text)
+        } else {
+            DafnyDiagnosticParser.parse(text)
+        } ?: return null
         val path = resolveLocalPath(match.path, workingDirectory) ?: return null
         val file = resolver.resolve(path)
         val hyperlink = when {
@@ -61,7 +89,7 @@ internal class DafnyConsoleFilter(
         } ?: return null
         val lineStart = entireLength - text.length
         return Filter.Result(
-            lineStart,
+            lineStart + match.locationStartOffset,
             lineStart + match.locationEndOffset,
             hyperlink,
         )

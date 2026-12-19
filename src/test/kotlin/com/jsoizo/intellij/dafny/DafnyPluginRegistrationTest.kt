@@ -1,5 +1,6 @@
 package com.jsoizo.intellij.dafny
 
+import com.intellij.execution.lineMarker.RunLineMarkerContributor
 import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.openapi.extensions.ExtensionPointName
 import com.intellij.openapi.options.Configurable
@@ -12,6 +13,7 @@ import com.jsoizo.intellij.dafny.lexer.DafnyTokenTypes
 import com.jsoizo.intellij.dafny.lsp.DafnyConfigurable
 import com.jsoizo.intellij.dafny.lsp.DafnyEditorNotificationProvider
 import com.jsoizo.intellij.dafny.lsp.DafnyLspIntegrationProvider
+import com.jsoizo.intellij.dafny.run.DafnyRunLineMarkerContributor
 
 class DafnyPluginRegistrationTest : BasePlatformTestCase() {
     fun testDfyFileIsHighlightedByTheDafnyLexer() {
@@ -38,5 +40,12 @@ class DafnyPluginRegistrationTest : BasePlatformTestCase() {
 
     fun testEditorBannerIsRegistered() {
         assertTrue(EditorNotificationProvider.EP_NAME.getExtensions(project).any { it is DafnyEditorNotificationProvider })
+    }
+
+    fun testRunLineMarkerContributorIsRegisteredForDafny() {
+        assertTrue(
+            RunLineMarkerContributor.EXTENSION.allForLanguage(DafnyLanguage)
+                .any { it is DafnyRunLineMarkerContributor },
+        )
     }
 }
