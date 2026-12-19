@@ -2,6 +2,7 @@ package com.jsoizo.intellij.dafny.run
 
 import com.intellij.execution.ProgramRunnerUtil
 import com.intellij.execution.RunManager
+import com.intellij.execution.RunnerAndConfigurationSettings
 import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.lineMarker.RunLineMarkerContributor
@@ -22,16 +23,20 @@ internal class DafnyRunLineMarkerContributor : RunLineMarkerContributor() {
         val tooltip = "Run test ${test.qualifiedName}"
         val action = DumbAwareAction.create(tooltip) { event ->
             val project = event.project ?: return@create
-            runDafnyTest(project, virtualFile, test)
+            val settings = gutterTestSettings(project, virtualFile, test)
+            ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance())
         }
         return Info(AllIcons.RunConfigurations.TestState.Run, arrayOf(action)) { _: PsiElement -> tooltip }
     }
 }
 
-private fun runDafnyTest(project: Project, file: VirtualFile, test: DafnyTestDeclaration) {
-    val configuration = ConfigurationTypeUtil.findConfigurationType(DafnyRunConfigurationType::class.java)
-        .createTemplateConfiguration(project)
-        .apply { configureTestTarget(file.path, test.qualifiedName) }
-    val settings = RunManager.getInstance(project).createConfiguration(configuration, requireNotNull(configuration.factory))
-    ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance())
+internal fun gutterTestSettings(
+    project: Project,
+    file: VirtualFile,
+    test: DafnyTestDeclaration,
+): RunnerAndConfigurationSettings {
+    val factory = ConfigurationTypeUtil.findConfigurationType(DafnyRunConfigurationType::class.java)
+    val settings = RunManager.getInstance(project).createConfiguration(test.qualifiedName, factory)
+    (settings.configuration as DafnyRunConfiguration).configureTestTarget(file.path, test.qualifiedName)
+    return settings
 }
