@@ -50,11 +50,13 @@ private fun readVersion(executable: Path): DafnyVersion? {
     val output = try {
         ExecUtil.execAndGetOutput(GeneralCommandLine(executable.toString(), "--version"), 10_000)
     } catch (_: ExecutionException) {
-        null
+        return null
     }
-    return output
-        ?.takeIf { !it.isTimeout && it.exitCode == 0 }
-        ?.let { VERSION.find(it.stdout.trim()) }
-        ?.destructured
-        ?.let { (major, minor, patch) -> DafnyVersion(major.toInt(), minor.toInt(), patch.toInt()) }
+    if (output.isTimeout || output.exitCode != 0) return null
+    val (major, minor, patch) = VERSION.find(output.stdout.trim())?.destructured ?: return null
+    return DafnyVersion(
+        major.toIntOrNull() ?: return null,
+        minor.toIntOrNull() ?: return null,
+        patch.toIntOrNull() ?: return null,
+    )
 }

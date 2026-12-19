@@ -1,7 +1,8 @@
 package com.jsoizo.intellij.dafny.domain
 
-import kotlinx.collections.immutable.PersistentMap
-import kotlinx.collections.immutable.persistentHashMapOf
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 
 internal enum class DafnyVerificationStatus { STALE, QUEUED, RUNNING, ERROR, CORRECT }
 
@@ -10,35 +11,38 @@ internal data class DafnyVerifiable(val nameStart: SourcePosition, val status: D
 internal enum class CompilationOutcome { SUCCEEDED, FAILED }
 
 internal sealed interface VerificationEvent {
-    data class Symbols(val uri: DocumentUri, val verifiables: List<DafnyVerifiable>) : VerificationEvent
-    data class Compilation(val uri: DocumentUri, val outcome: CompilationOutcome) : VerificationEvent
-    data object ServerStopped : VerificationEvent
-}
+    val uri: DocumentUri
 
-internal class VerificationState private constructor(
-    private val documents: PersistentMap<DocumentUri, DocumentVerification>,
-) {
-    constructor() : this(persistentHashMapOf())
-
-    fun reduce(event: VerificationEvent): VerificationState = when (event) {
-        is VerificationEvent.Symbols -> {
-            val previous = documents[event.uri] ?: DocumentVerification()
-            VerificationState(documents.put(event.uri, previous.copy(verifiables = event.verifiables.toList())))
-        }
-        is VerificationEvent.Compilation -> {
-            val previous = documents[event.uri] ?: DocumentVerification()
-            if (previous.compilation == event.outcome) this
-            else VerificationState(documents.put(event.uri, previous.copy(compilation = event.outcome)))
-        }
-        VerificationEvent.ServerStopped -> VerificationState()
+    class Symbols(override val uri: DocumentUri, verifiables: List<DafnyVerifiable>) : VerificationEvent {
+        val verifiables = verifiables.toPersistentList()
     }
 
-    fun verifiables(uri: DocumentUri): List<DafnyVerifiable> = documents[uri]?.verifiables.orEmpty()
+    class Ghosts(override val uri: DocumentUri, ranges: List<SourceRange>) : VerificationEvent {
+        val ranges = ranges.toPersistentList()
+    }
 
-    fun display(uri: DocumentUri): List<DafnyVerifiable> {
-        val document = documents[uri] ?: return emptyList()
-        if (document.compilation != CompilationOutcome.FAILED) return document.verifiables
-        return document.verifiables.map {
+    class Compilation(override val uri: DocumentUri, val outcome: CompilationOutcome) : VerificationEvent
+}
+
+internal class GhostSnapshot(val ranges: ImmutableList<SourceRange>) {
+    class Identity
+    val identity = Identity()
+}
+
+internal data class VerificationState(
+    val verifiables: ImmutableList<DafnyVerifiable> = persistentListOf(),
+    val compilation: CompilationOutcome = CompilationOutcome.SUCCEEDED,
+    val ghosts: GhostSnapshot? = null,
+) {
+    fun reduce(event: VerificationEvent): VerificationState = when (event) {
+        is VerificationEvent.Symbols -> copy(verifiables = event.verifiables)
+        is VerificationEvent.Ghosts -> copy(ghosts = event.ranges.takeIf { it.isNotEmpty() }?.let(::GhostSnapshot))
+        is VerificationEvent.Compilation -> if (event.outcome == compilation) this else copy(compilation = event.outcome)
+    }
+
+    fun display(): List<DafnyVerifiable> {
+        if (compilation != CompilationOutcome.FAILED) return verifiables
+        return verifiables.map {
             when (it.status) {
                 DafnyVerificationStatus.QUEUED, DafnyVerificationStatus.RUNNING -> it.copy(status = DafnyVerificationStatus.STALE)
                 DafnyVerificationStatus.STALE, DafnyVerificationStatus.ERROR, DafnyVerificationStatus.CORRECT -> it
@@ -46,12 +50,7 @@ internal class VerificationState private constructor(
         }
     }
 
-    fun methodAtCaret(uri: DocumentUri, caretLine: Int): DafnyVerifiable? =
-        verifiables(uri).filter { it.nameStart.line <= caretLine }
-            .maxWithOrNull(compareBy({ it.nameStart.line }, { it.nameStart.character }))
+    fun methodAtCaret(caretLine: Int): DafnyVerifiable? =
+        verifiables.asSequence().filter { it.nameStart.line <= caretLine }
+            .maxByOrNull { it.nameStart }
 }
-
-private data class DocumentVerification(
-    val verifiables: List<DafnyVerifiable> = emptyList(),
-    val compilation: CompilationOutcome = CompilationOutcome.SUCCEEDED,
-)

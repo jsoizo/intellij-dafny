@@ -59,7 +59,9 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         service.show(file) { retry }
         dispatchEvents()
         assertEmpty(counterExampleTexts())
-        retry.complete(listOf(trace("new")))
+        val items = mutableListOf(trace("new"))
+        retry.complete(items)
+        items.clear()
         dispatchEvents()
 
         assertEquals(listOf("new"), counterExampleTexts())

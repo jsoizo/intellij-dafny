@@ -9,17 +9,10 @@ import com.intellij.execution.impl.EditorHyperlinkSupport
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
-import com.intellij.psi.PsiManager
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.jsoizo.intellij.dafny.lsp.DafnySettings
 import com.jsoizo.intellij.dafny.lsp.testDafny
-import java.nio.file.Files
 import java.nio.file.Path
 
-class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
-    private val directories = mutableListOf<Path>()
+class DafnyTestCommandIntegrationTest : DafnyRunTestCase() {
 
     private val sameNameTests = """
         module A { method {:test} T() {} }
@@ -28,21 +21,13 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
 
     override fun setUp() {
         super.setUp()
-        DafnySettings.getInstance(project).update { it.copy(executablePath = testDafny.toString()) }
-    }
-
-    override fun tearDown() {
-        try {
-            directories.forEach { it.toFile().deleteRecursively() }
-        } finally {
-            super.tearDown()
-        }
+        useDafny(testDafny)
     }
 
     fun testGutterUsesTemplateOptionsAndRunsOnlyTheSelectedMethod() {
         val directory = tempDirectory("dafny-gutter")
         val source = write(directory.resolve("Tests.dfy"), sameNameTests)
-        val file = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(source))
+        val file = localFile(source)
         val factory = ConfigurationTypeUtil.findConfigurationType(DafnyRunConfigurationType::class.java)
         val template = RunManager.getInstance(project).getConfigurationTemplate(factory).configuration as DafnyRunConfiguration
         val original = template.dafnyOptions
@@ -73,8 +58,7 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
     }
 
     private fun contextTestConfiguration(path: Path): DafnyRunConfiguration {
-        val file = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path))
-        val psi = requireNotNull(PsiManager.getInstance(project).findFile(file))
+        val psi = psiFile(path)
         return ConfigurationContext(psi).configurationsFromContext.orEmpty()
             .mapNotNull { it.configuration as? DafnyRunConfiguration }
             .single { it.operation == DafnyOperation.TEST }
@@ -106,7 +90,7 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
                 }
             """.trimIndent() + "\n",
         )
-        val source = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(sourceFile))
+        val source = localFile(sourceFile)
 
         val failing = execute(contextTestConfiguration(sourceFile).apply { testMethod = "Failing" })
         try {
@@ -160,15 +144,4 @@ class DafnyTestCommandIntegrationTest : BasePlatformTestCase() {
         val text: String,
         val hyperlinks: EditorHyperlinkSupport,
     )
-
-    private fun tempDirectory(prefix: String): Path =
-        Files.createTempDirectory(prefix).toRealPath().also {
-            VfsRootAccess.allowRootAccess(testRootDisposable, it.toString())
-            directories.add(it)
-        }
-
-    private fun write(path: Path, content: String): Path {
-        Files.createDirectories(path.parent)
-        return Files.writeString(path, content)
-    }
 }

@@ -1,6 +1,7 @@
 package com.jsoizo.intellij.dafny.lsp
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.editor.markup.GutterIconRenderer
@@ -11,8 +12,10 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.platform.lsp.api.LspServerNotificationsHandler
-import com.intellij.testFramework.EdtTestUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.testFramework.runInEdtAndGet
+import com.intellij.testFramework.runInEdtAndWait
 import com.jsoizo.intellij.dafny.domain.DafnyVerificationStatus
 import com.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams
@@ -28,6 +31,7 @@ import org.eclipse.lsp4j.MessageParams
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.ProgressParams
 import org.eclipse.lsp4j.PublishDiagnosticsParams
+import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.RegistrationParams
 import org.eclipse.lsp4j.ShowDocumentParams
 import org.eclipse.lsp4j.ShowDocumentResult
@@ -88,6 +92,28 @@ class DafnyVerificationServerTest : BasePlatformTestCase() {
         }
     }
 
+    fun testRenameInvalidatesPendingAndAppliedNotifications() {
+        val path = directory.resolve("before.dfy").also { it.writeText(TWO_METHODS) }
+        val file = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path))
+        val descriptor = DafnyLspClientDescriptor(project)
+        val client = DafnyLsp4jClient(IgnoringNotificationsHandler, descriptor)
+        val valid = NamedVerifiable(Range(Position(0, 7), Position(0, 10)), 2)
+        val invalid = NamedVerifiable(Range(Position(-1, 0), Position(0, 10)), 2)
+        val params = SymbolStatusParams(file.uri, listOf(invalid, valid))
+        runInEdtAndWait {
+            val service = DafnyVerificationStatusService.getInstance(project)
+            client.symbolStatus(params)
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            assertEquals(0, service.verifiables(file).single().nameStart.line)
+
+            client.symbolStatus(params)
+            WriteCommandAction.runWriteCommandAction(project) { file.rename(this, "after.dfy") }
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            WriteCommandAction.runWriteCommandAction(project) { file.rename(this, "before.dfy") }
+            assertEmpty(service.verifiables(file))
+        }
+    }
+
     fun testSavingVerifiesEveryMethodAndShowsTheOutcome() {
         startServer()
         val file = openInEditor("abs.dfy", TWO_METHODS)
@@ -129,7 +155,7 @@ class DafnyVerificationServerTest : BasePlatformTestCase() {
         val file = openInEditor("ghost.dfy", "method M(x: int) returns (y: int)\n{\n  ghost var g := x;\n  y := x;\n}\n")
 
         val ghostLines = await("the ghost ranges") {
-            EdtTestUtil.runInEdtAndGet<List<Int>, Throwable> {
+            runInEdtAndGet {
                 val document = FileDocumentManager.getInstance().getDocument(file)!!
                 DocumentMarkupModel.forDocument(document, project, true).allHighlighters
                     .filter { it.textAttributesKey == GHOST_CODE }
@@ -179,7 +205,7 @@ class DafnyVerificationServerTest : BasePlatformTestCase() {
     private fun openInEditor(name: String, text: String): VirtualFile {
         val path = directory.resolve(name).also { it.writeText(text) }
         val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)!!
-        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.openFileInEditor(file) }
+        runInEdtAndWait { myFixture.openFileInEditor(file) }
         val languageId = DafnyLspClientDescriptor(project).getLanguageId(file)
         server.textDocumentService.didOpen(DidOpenTextDocumentParams(TextDocumentItem(file.uri, languageId, 1, path.readText())))
         return file
@@ -187,7 +213,7 @@ class DafnyVerificationServerTest : BasePlatformTestCase() {
 
     private val VirtualFile.uri: String get() = DafnyLspClientDescriptor(project).getFileUri(this)
 
-    private fun gutterIcons(file: VirtualFile): Map<Int, Icon> = EdtTestUtil.runInEdtAndGet<Map<Int, Icon>, Throwable> {
+    private fun gutterIcons(file: VirtualFile): Map<Int, Icon> = runInEdtAndGet {
         gutterMarksByLine(project, FileDocumentManager.getInstance().getDocument(file)!!).mapValues { it.value.icon }
     }
 

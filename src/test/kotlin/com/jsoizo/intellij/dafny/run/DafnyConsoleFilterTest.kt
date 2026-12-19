@@ -6,70 +6,32 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.LightVirtualFile
 import com.intellij.testFramework.PlatformTestUtil
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.jsoizo.intellij.dafny.domain.SourcePosition
 import java.nio.file.Files
-import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
-class DafnyConsoleFilterTest : BasePlatformTestCase() {
-    private val directories = mutableListOf<Path>()
-
-    override fun tearDown() {
-        try {
-            directories.forEach { it.toFile().deleteRecursively() }
-        } finally {
-            super.tearDown()
-        }
-    }
-
-    fun testParserAcceptsAllDiagnosticKindsAndConvertsOneBasedLines() {
-        for (kind in DIAGNOSTIC_KINDS) {
-            val line = "src/Related.dfy(3,10): $kind message"
-            val match = requireNotNull(DafnyDiagnosticParser.parse(line)) { line }
-
-            assertEquals("src/Related.dfy", match.path)
-            assertEquals(SourcePosition(2, 10), match.position)
-            assertEquals("src/Related.dfy(3,10)".length, match.locationEndOffset)
-        }
-        val firstLine = requireNotNull(DafnyDiagnosticParser.parse("src/Main.dfy(1,0): Error: failure"))
-        assertEquals("src/Main.dfy", firstLine.path)
-        assertEquals(SourcePosition(0, 0), firstLine.position)
-    }
+class DafnyConsoleFilterTest : DafnyRunTestCase() {
 
     fun testParserKeepsSpacesParenthesesAndWindowsDrivePaths() {
-        val spacedPath = "/tmp/My Project (v2)/src/Hello (World) File.dfy"
-        val spaced = requireNotNull(
-            DafnyDiagnosticParser.parse("$spacedPath(12,34): Warning: a warning"),
-        )
-        assertEquals(spacedPath, spaced.path)
-        assertEquals(SourcePosition(11, 34), spaced.position)
-        assertEquals("$spacedPath(12,34)".length, spaced.locationEndOffset)
-
-        val windowsPath = """C:\Users\Jane Doe\My Project (1)\src\Main.dfy"""
-        val windows = requireNotNull(
-            DafnyDiagnosticParser.parse("$windowsPath(1,0): Error: an error"),
-        )
-        assertEquals(windowsPath, windows.path)
-        assertEquals(SourcePosition(0, 0), windows.position)
-        assertEquals("$windowsPath(1,0)".length, windows.locationEndOffset)
-
-        val forwardSlashPath = "D:/work with space/src/Other (2).dfy"
-        val forwardSlash = requireNotNull(
-            DafnyDiagnosticParser.parse("$forwardSlashPath(7,8): Info: an info"),
-        )
-        assertEquals(forwardSlashPath, forwardSlash.path)
-        assertEquals(SourcePosition(6, 8), forwardSlash.position)
+        for ((path, line, column) in listOf(
+            Triple("/tmp/My Project (v2)/src/Hello (World) File.dfy", 12, 34),
+            Triple("""C:\Users\Jane Doe\My Project (1)\src\Main.dfy""", 1, 0),
+            Triple("D:/work with space/src/Other (2).dfy", 7, 8),
+        )) {
+            val location = "$path($line,$column)"
+            val match = requireNotNull(DafnyDiagnosticParser.DIAGNOSTIC.parse("$location: Warning: a warning"))
+            assertEquals(path, match.path)
+            assertEquals(SourcePosition(line - 1, column), match.position)
+            assertEquals(location.length, match.locationEndOffset)
+        }
     }
 
     fun testParserKeepsTheLeadingLocationWhenTheMessageMentionsAnotherLocation() {
         val location = "src/Main.dfy(1,0)"
         val match = requireNotNull(
-            DafnyDiagnosticParser.parse("$location: Error: see src/Other.dfy(2,3): Info: details\r\n"),
+            DafnyDiagnosticParser.DIAGNOSTIC.parse("$location: Error: see src/Other.dfy(2,3): Info: details\r\n"),
         )
 
         assertEquals("src/Main.dfy", match.path)
@@ -105,18 +67,18 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         )
 
         for (line in rejectedLines) {
-            assertNull(line, DafnyDiagnosticParser.parse(line))
+            assertNull(line, DafnyDiagnosticParser.DIAGNOSTIC.parse(line))
         }
     }
 
     fun testTestFailureParserHandlesSpacesAndCustomHaltMessages() {
         val spacedPath = "  src/My Project (2).dfy(7,8): custom failure text\n"
-        val spaced = requireNotNull(DafnyTestFailureParser.parse(spacedPath))
+        val spaced = requireNotNull(DafnyDiagnosticParser.TEST_FAILURE.parse(spacedPath))
         assertEquals("src/My Project (2).dfy", spaced.path)
         assertEquals(SourcePosition(6, 8), spaced.position)
         assertEquals(spacedPath.indexOf("src/"), spaced.locationStartOffset)
 
-        val haltedOther = requireNotNull(DafnyTestFailureParser.parse("[Program halted] T.dfy(1,0): Something else"))
+        val haltedOther = requireNotNull(DafnyDiagnosticParser.TEST_FAILURE.parse("[Program halted] T.dfy(1,0): Something else"))
         assertEquals("T.dfy", haltedOther.path)
         assertEquals(SourcePosition(0, 0), haltedOther.position)
     }
@@ -133,7 +95,7 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         )
 
         for (line in rejected) {
-            assertNull(line, DafnyTestFailureParser.parse(line))
+            assertNull(line, DafnyDiagnosticParser.TEST_FAILURE.parse(line))
         }
     }
 
@@ -356,20 +318,6 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
             assertNotNull(result.hyperlinkInfo)
         }
         assertEquals(100, calls)
-    }
-
-    private fun tempDirectory(prefix: String): Path =
-        Files.createTempDirectory(prefix).toRealPath().also {
-            VfsRootAccess.allowRootAccess(testRootDisposable, it.toString())
-            directories.add(it)
-        }
-
-    private fun localFile(path: Path): VirtualFile =
-        requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path))
-
-    private fun write(path: Path, content: String): Path {
-        Files.createDirectories(path.parent)
-        return Files.writeString(path, content)
     }
 
     companion object {

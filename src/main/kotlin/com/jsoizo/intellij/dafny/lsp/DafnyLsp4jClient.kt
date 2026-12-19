@@ -2,6 +2,7 @@ package com.jsoizo.intellij.dafny.lsp
 
 import com.google.gson.JsonElement
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.platform.lsp.api.Lsp4jClient
 import com.intellij.platform.lsp.api.LspClientDescriptor
@@ -10,7 +11,6 @@ import com.jsoizo.intellij.dafny.domain.CompilationOutcome
 import com.jsoizo.intellij.dafny.domain.DafnyVerifiable
 import com.jsoizo.intellij.dafny.domain.DafnyVerificationStatus
 import com.jsoizo.intellij.dafny.domain.DocumentUri
-import com.jsoizo.intellij.dafny.domain.GhostEvent
 import com.jsoizo.intellij.dafny.domain.SourcePosition
 import com.jsoizo.intellij.dafny.domain.SourceRange
 import com.jsoizo.intellij.dafny.domain.VerificationEvent
@@ -23,27 +23,24 @@ internal class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private 
 
     @JsonNotification("dafny/textDocument/symbolStatus")
     fun symbolStatus(params: SymbolStatusParams) {
-        val status = VerificationEvent.Symbols(
-            ideUri(params.uri),
-            params.namedVerifiables.mapNotNull { verifiable ->
-                verificationStatus(verifiable.status)?.let { DafnyVerifiable(verifiable.nameRange.start.toSourcePosition(), it) }
-            },
-        )
-        onEdt { DafnyVerificationStatusService.getInstance(project).dispatch(status) }
+        val symbols = params.namedVerifiables.mapNotNull { verifiable ->
+            val status = verificationStatus(verifiable.status) ?: return@mapNotNull null
+            val start = verifiable.nameRange.start.toSourcePosition() ?: return@mapNotNull null
+            DafnyVerifiable(start, status)
+        }
+        dispatch(params.uri) { VerificationEvent.Symbols(it, symbols) }
     }
 
     @JsonNotification("dafny/ghost/diagnostics")
     fun ghostDiagnostics(params: GhostDiagnosticsParams) {
-        val ghosts = GhostEvent.Diagnostics(ideUri(params.uri), params.diagnostics.map { it.range.toSourceRange() })
-        onEdt { DafnyGhostHighlighter.getInstance(project).dispatch(ghosts) }
+        val ranges = params.diagnostics.mapNotNull { it.range.toSourceRange() }
+        dispatch(params.uri) { VerificationEvent.Ghosts(it, ranges) }
     }
 
     @JsonNotification("dafny/compilation/status")
     fun compilationStatus(params: CompilationStatusParams) {
-        val uri = ideUri(params.uri)
-        val failed = compilationFailed(params.status) ?: return
-        val outcome = if (failed) CompilationOutcome.FAILED else CompilationOutcome.SUCCEEDED
-        onEdt { DafnyVerificationStatusService.getInstance(project).dispatch(VerificationEvent.Compilation(uri, outcome)) }
+        val outcome = compilationOutcome(params.status) ?: return
+        dispatch(params.uri) { VerificationEvent.Compilation(it, outcome) }
     }
 
     // lsp4j logs a warning for every notification that has no handler.
@@ -53,18 +50,24 @@ internal class DafnyLsp4jClient(handler: LspServerNotificationsHandler, private 
     @JsonNotification("dafnyLanguageServerVersionReceived")
     fun versionReceived(params: JsonElement) = Unit
 
-    // Dafny escapes characters such as parentheses that the IDE leaves as they are.
-    private fun ideUri(uri: String): DocumentUri = DocumentUri(descriptor.findFileByUri(uri)?.let(descriptor::getFileUri) ?: uri)
-
-    private fun onEdt(action: () -> Unit) = ApplicationManager.getApplication().invokeLater(action, project.disposed)
+    private fun dispatch(uri: String, event: (DocumentUri) -> VerificationEvent) {
+        val file = descriptor.findFileByUri(uri)
+        // Dafny escapes characters such as parentheses that the IDE leaves as they are.
+        val update = event(DocumentUri(file?.let(descriptor::getFileUri) ?: uri))
+        ApplicationManager.getApplication().invokeLater({
+            val target = file ?: FileEditorManager.getInstance(project).openFiles.firstOrNull { descriptor.getFileUri(it) == uri }
+            if (target == null || !target.isValid || descriptor.getFileUri(target) != update.uri.value) return@invokeLater
+            DafnyVerificationStatusService.getInstance(project).dispatch(update)
+        }, project.disposed)
+    }
 }
 
 internal class CompilationStatusParams(val uri: String, val status: String)
 
 // Parsing and ResolutionStarted only report progress, so they leave the last outcome in place.
-internal fun compilationFailed(status: String): Boolean? = when (status) {
-    "ParsingFailed", "ResolutionFailed", "InternalException" -> true
-    "ResolutionSucceeded" -> false
+internal fun compilationOutcome(status: String): CompilationOutcome? = when (status) {
+    "ParsingFailed", "ResolutionFailed", "InternalException" -> CompilationOutcome.FAILED
+    "ResolutionSucceeded" -> CompilationOutcome.SUCCEEDED
     else -> null
 }
 
@@ -85,6 +88,11 @@ private fun verificationStatus(code: Int): DafnyVerificationStatus? = when (code
     else -> null
 }
 
-internal fun Position.toSourcePosition(): SourcePosition = SourcePosition(line, character)
+internal fun Position.toSourcePosition(): SourcePosition? =
+    if (line < 0 || character < 0) null else SourcePosition(line, character)
 
-internal fun Range.toSourceRange(): SourceRange = SourceRange(start.toSourcePosition(), end.toSourcePosition())
+internal fun Range.toSourceRange(): SourceRange? {
+    val from = start.toSourcePosition() ?: return null
+    val to = end.toSourcePosition() ?: return null
+    return if (from <= to) SourceRange(from, to) else null
+}

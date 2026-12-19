@@ -13,7 +13,7 @@ import com.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 internal class DafnyGhostRenderer(private val project: Project) {
     fun reopen(document: Document, snapshot: GhostSnapshot?) {
         // Existing highlighters have already followed edits since this snapshot arrived.
-        if (DocumentMarkupModel.forDocument(document, project, false)?.getUserData(DRAWN_SNAPSHOT) !== snapshot) {
+        if (DocumentMarkupModel.forDocument(document, project, false)?.getUserData(DRAWN_SNAPSHOT) !== snapshot?.identity) {
             draw(document, snapshot)
         }
     }
@@ -22,7 +22,7 @@ internal class DafnyGhostRenderer(private val project: Project) {
         clear(document)
         if (snapshot == null) return
         val markup = DocumentMarkupModel.forDocument(document, project, true)
-        markup.putUserData(DRAWN_SNAPSHOT, snapshot)
+        markup.putUserData(DRAWN_SNAPSHOT, snapshot.identity)
         snapshot.ranges.forEach { range ->
             val start = document.offsetOf(range.start) ?: return@forEach
             val end = document.offsetOf(range.end) ?: return@forEach
@@ -37,9 +37,10 @@ internal class DafnyGhostRenderer(private val project: Project) {
     }
 }
 
-private val DRAWN_SNAPSHOT = Key.create<GhostSnapshot>("dafny.ghost.drawnSnapshot")
+private val DRAWN_SNAPSHOT = Key.create<GhostSnapshot.Identity>("dafny.ghost.drawnSnapshot")
 
 private fun Document.offsetOf(position: SourcePosition): Int? {
     if (position.line >= lineCount) return null
-    return minOf(getLineStartOffset(position.line) + position.character, getLineEndOffset(position.line))
+    val start = getLineStartOffset(position.line)
+    return start + position.character.coerceAtMost(getLineEndOffset(position.line) - start)
 }
