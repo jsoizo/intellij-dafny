@@ -57,6 +57,27 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
         }
     }
 
+    fun testShowingACounterExampleDisplaysTheDafnyServerTraceBesideItsSource() {
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.configureByText("abs.dfy", TWO_METHODS) }
+        await("every method to be stale after opening") {
+            gutterIcons().takeIf { it == mapOf(0 to DafnyVerificationStatus.STALE.icon, 6 to DafnyVerificationStatus.STALE.icon) }
+        }
+        EdtTestUtil.runInEdtAndWait<Throwable> {
+            myFixture.editor.caretModel.moveToLogicalPosition(LogicalPosition(3, 2))
+            myFixture.testAction(DafnyVerifyMethodAction())
+        }
+        await("Abs to fail") { gutterIcons()[0]?.takeIf { it == DafnyVerificationStatus.ERROR.icon } }
+
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.testAction(DafnyShowCounterExampleTraceAction()) }
+        val texts = await("Dafny counterexample assumptions") {
+            counterExampleTexts().takeIf { it.isNotEmpty() && it.any { text -> text.contains("x") } }
+        }
+        assertTrue(texts.any { it.contains("x") })
+
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.testAction(DafnyHideCounterExampleTraceAction()) }
+        await("counterexample inlays to be removed") { counterExampleTexts().takeIf { it.isEmpty() } }
+    }
+
     fun testVerifyActionWorksAfterAnUnsavedEdit() {
         EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.configureByText("abs.dfy", TWO_METHODS) }
         await("every method to be stale after opening") {
@@ -217,6 +238,13 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
     private fun runningClient(): LspClient? =
         LspClientManager.getInstance(project).getClients(DafnyLspIntegrationProvider::class.java)
             .firstOrNull { it.state == LspServerState.Running }
+
+    private fun counterExampleTexts(): List<String> = EdtTestUtil.runInEdtAndGet<List<String>, Throwable> {
+        val editor = myFixture.editor
+        editor.inlayModel.getAfterLineEndElementsInRange(0, editor.document.textLength)
+            .filter { it.isValid }
+            .map { it.renderer.toString() }
+    }
 
     private fun ghostTexts(): List<String> = EdtTestUtil.runInEdtAndGet<List<String>, Throwable> {
         val document = myFixture.editor.document
