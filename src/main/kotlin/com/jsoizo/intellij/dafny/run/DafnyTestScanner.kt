@@ -21,7 +21,8 @@ private val FUNCTION_MODIFIERS = setOf("function", "predicate")
 private class Block(val isModule: Boolean, val moduleName: String? = null)
 
 private class PendingModule(val baseDepth: Int) {
-    var name: String? = null
+    val nameParts = mutableListOf<String>()
+    var readingName = true
 }
 
 private class PendingMethod(val baseDepth: Int) {
@@ -54,7 +55,7 @@ internal fun findDafnyTests(text: CharSequence): List<DafnyTestDeclaration> {
         if (type == T.LBRACE) {
             val module = pendingModule
             if (module != null && frames.size == module.baseDepth) {
-                frames.addLast(Block(isModule = true, moduleName = module.name))
+                frames.addLast(Block(isModule = true, moduleName = module.nameParts.joinToString(".").ifEmpty { null }))
                 pendingModule = null
                 pendingMethod = null
             } else {
@@ -103,8 +104,9 @@ internal fun findDafnyTests(text: CharSequence): List<DafnyTestDeclaration> {
                     pendingMethod = PendingMethod(frames.size)
                 }
                 else -> {
-                    if (pendingModule?.let { frames.size == it.baseDepth } == true && tokenText != "refines") {
-                        pendingModule = null
+                    val module = pendingModule
+                    if (module != null && frames.size == module.baseDepth) {
+                        if (tokenText == "refines") module.readingName = false else pendingModule = null
                     }
                 }
             }
@@ -113,10 +115,10 @@ internal fun findDafnyTests(text: CharSequence): List<DafnyTestDeclaration> {
         }
 
         val module = pendingModule
-        if (module != null && frames.size == module.baseDepth && module.name == null &&
+        if (module != null && frames.size == module.baseDepth && module.readingName &&
             (type == T.IDENTIFIER || type == T.FUNCTION_CALL)
         ) {
-            module.name = tokenText
+            module.nameParts.add(tokenText)
         }
         previousKeyword = null
     }

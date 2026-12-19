@@ -76,7 +76,7 @@ internal class DafnyConsoleFilter(
 ) : Filter, DumbAware {
     override fun applyFilter(text: String, entireLength: Int): Filter.Result? {
         val match = if (matchTestFailures) {
-            DafnyDiagnosticParser.parse(text) ?: DafnyTestFailureParser.parse(text)
+            DafnyTestFailureParser.parse(text) ?: DafnyDiagnosticParser.parse(text)
         } else {
             DafnyDiagnosticParser.parse(text)
         } ?: return null

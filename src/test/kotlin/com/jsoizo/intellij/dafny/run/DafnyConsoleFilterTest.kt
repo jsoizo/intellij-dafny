@@ -179,6 +179,10 @@ class DafnyConsoleFilterTest : BasePlatformTestCase() {
         assertEquals(300 - customLine.length + 1, customItem.highlightStartOffset)
         assertDescriptorOpensAt(descriptorFrom(customItem.hyperlinkInfo), source, 1, 2)
 
+        val errorLine = "\tT.dfy(2,2): Error: custom failure"
+        val errorItem = requireNotNull(testFilter.applyFilter(errorLine, 300)).resultItems.single()
+        assertDescriptorOpensAt(descriptorFrom(errorItem.hyperlinkInfo), source, 1, 2)
+
         val haltedItem = requireNotNull(testFilter.applyFilter(halted, 400)).resultItems.single()
         val haltedLocationStart = halted.indexOf("T.dfy")
         assertEquals(400 - halted.length + haltedLocationStart, haltedItem.highlightStartOffset)

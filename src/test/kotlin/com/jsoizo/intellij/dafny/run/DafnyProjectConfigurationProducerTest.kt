@@ -82,6 +82,15 @@ class DafnyProjectConfigurationProducerTest : BasePlatformTestCase() {
         }
     }
 
+    fun testProjectTestActionDoesNotReuseSingleMethodConfiguration() {
+        val directory = tempDirectory("dafny-project-tests")
+        val file = psiFile(write(directory.resolve(DAFNY_PROJECT_FILE_NAME), ""))
+        val single = projectConfigurations(file).getValue(DafnyOperation.TEST)
+        single.testMethod = "A.T"
+
+        assertFalse(DafnyProjectTestConfigurationProducer().isConfigurationFromContext(single, ConfigurationContext(file)))
+    }
+
     fun testSourceFileProducerOnlyProducesAndMatchesRun() {
         val directory = tempDirectory("dafny-source-producer")
         val source = psiFile(write(directory.resolve("Hello World.dfy"), "method Main() {}"))

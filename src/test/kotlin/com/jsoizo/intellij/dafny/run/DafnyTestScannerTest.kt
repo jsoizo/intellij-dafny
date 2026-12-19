@@ -99,6 +99,16 @@ class DafnyTestScannerTest : TestCase() {
         assertEquals(listOf("M.First", "M.Second"), findDafnyTests(text).map { it.qualifiedName })
     }
 
+    fun testDottedModuleKeepsAllSegmentsAndExcludesRefinementTarget() {
+        val text = """
+            module A.B { method {:test} T() {} }
+            module A { method {:test} T() {} }
+            module C.D refines A.B { method {:test} U() {} }
+        """.trimIndent()
+
+        assertEquals(listOf("A.B.T", "A.T", "C.D.U"), findDafnyTests(text).map { it.qualifiedName })
+    }
+
     fun testFunctionMethodSyntaxIsIgnored() {
         val text = "function method {:test} F(): int { 1 }\nmethod {:test} M() {}\n"
 

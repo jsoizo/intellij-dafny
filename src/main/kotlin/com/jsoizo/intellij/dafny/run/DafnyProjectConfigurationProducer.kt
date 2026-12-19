@@ -21,6 +21,7 @@ internal abstract class DafnyProjectConfigurationProducer(
         val file = projectFile(context) ?: return false
         configuration.filePath = file.virtualFile.path
         configuration.operation = operation
+        if (operation == DafnyOperation.TEST) configuration.testMethod = ""
         configuration.setGeneratedName()
         sourceElement.set(file)
         return true
@@ -28,7 +29,9 @@ internal abstract class DafnyProjectConfigurationProducer(
 
     override fun isConfigurationFromContext(configuration: DafnyRunConfiguration, context: ConfigurationContext): Boolean {
         val file = projectFile(context) ?: return false
-        return configuration.resolvedOperation() == operation && configuration.filePath == file.virtualFile.path
+        return configuration.resolvedOperation() == operation &&
+            configuration.filePath == file.virtualFile.path &&
+            (operation != DafnyOperation.TEST || configuration.testMethod.isBlank())
     }
 
     private fun projectFile(context: ConfigurationContext): PsiFile? =
