@@ -1,5 +1,6 @@
 package com.jsoizo.intellij.dafny.lsp
 
+import com.google.gson.JsonElement
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -26,6 +27,9 @@ internal interface DafnyLanguageServer : LanguageServer {
 
     @JsonRequest("dafny/textDocument/cancelVerifySymbol")
     fun cancelVerifySymbol(params: TextDocumentPositionParams): CompletableFuture<Boolean>
+
+    @JsonRequest("dafny/counterExample")
+    fun counterExample(params: DafnyCounterExampleParams): CompletableFuture<JsonElement>
 }
 
 internal typealias DafnySymbolRequest = DafnyLanguageServer.(TextDocumentPositionParams) -> CompletableFuture<Boolean>
@@ -36,6 +40,22 @@ internal fun sendSymbolRequest(project: Project, uri: DocumentUri, position: Sou
     ApplicationManager.getApplication().executeOnPooledThread {
         client.sendRequestSync { (it as DafnyLanguageServer).request(params) }
     }
+}
+
+internal fun sendCounterExampleRequest(project: Project, uri: DocumentUri): CompletableFuture<List<DafnyCounterExample>> {
+    val client = LspClientManager.getInstance(project).getClients(DafnyLspIntegrationProvider::class.java).firstOrNull()
+        ?: return CompletableFuture.completedFuture(emptyList())
+    val params = DafnyCounterExampleParams(TextDocumentIdentifier(uri.value))
+    val result = CompletableFuture<List<DafnyCounterExample>>()
+    ApplicationManager.getApplication().executeOnPooledThread {
+        try {
+            val response = client.sendRequestSync { (it as DafnyLanguageServer).counterExample(params) }
+            result.complete(response?.let(::parseCounterExampleResponse).orEmpty())
+        } catch (error: Exception) {
+            result.completeExceptionally(error)
+        }
+    }
+    return result
 }
 
 @RequiresEdt
@@ -70,3 +90,32 @@ internal sealed class DafnyMethodAtCaretAction(private val request: DafnySymbolR
 internal class DafnyVerifyMethodAction : DafnyMethodAtCaretAction(DafnyLanguageServer::verifySymbol)
 
 internal class DafnyCancelVerificationAction : DafnyMethodAtCaretAction(DafnyLanguageServer::cancelVerifySymbol)
+
+internal sealed class DafnyCounterExampleTraceAction(private val show: Boolean) : DumbAwareAction() {
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+
+    override fun update(e: AnActionEvent) {
+        val target = target(e)
+        e.presentation.isVisible = target != null
+        e.presentation.isEnabled = target?.let { (project, file) ->
+            DafnyCounterExampleTraceService.getInstance(project).isShowing(file) != show
+        } ?: false
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        val (project, file) = target(e) ?: return
+        val service = DafnyCounterExampleTraceService.getInstance(project)
+        if (show) service.show(file) { sendCounterExampleRequest(project, it) } else service.hide(file)
+    }
+
+    private fun target(e: AnActionEvent): Pair<Project, VirtualFile>? {
+        val project = e.project ?: return null
+        e.getData(CommonDataKeys.EDITOR) ?: return null
+        val file = e.getData(CommonDataKeys.VIRTUAL_FILE)?.takeIf(::isDafnyFile) ?: return null
+        return project to file
+    }
+}
+
+internal class DafnyShowCounterExampleTraceAction : DafnyCounterExampleTraceAction(show = true)
+
+internal class DafnyHideCounterExampleTraceAction : DafnyCounterExampleTraceAction(show = false)

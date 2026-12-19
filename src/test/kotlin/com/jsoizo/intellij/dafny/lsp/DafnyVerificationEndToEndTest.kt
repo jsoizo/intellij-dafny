@@ -41,7 +41,7 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
         }
     }
 
-    fun testVerifyActionVerifiesOnlyTheMethodAtTheCaret() {
+    fun testVerifyAtCaretLeavesOtherMethodsStaleAndShowsCounterexampleOnRequest() {
         EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.configureByText("abs.dfy", TWO_METHODS) }
         await("every method to be stale after opening") {
             gutterIcons().takeIf { it == mapOf(0 to DafnyVerificationStatus.STALE.icon, 6 to DafnyVerificationStatus.STALE.icon) }
@@ -55,6 +55,14 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
         await("Abs to fail while Good stays stale") {
             gutterIcons().takeIf { it == mapOf(0 to DafnyVerificationStatus.ERROR.icon, 6 to DafnyVerificationStatus.STALE.icon) }
         }
+
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.testAction(DafnyShowCounterExampleTraceAction()) }
+        await("counterexample values beside y := x") {
+            counterExampleTexts().firstOrNull { (line, text) -> line == 3 && "x" in text && "y" in text }
+        }
+
+        EdtTestUtil.runInEdtAndWait<Throwable> { myFixture.testAction(DafnyHideCounterExampleTraceAction()) }
+        await("counterexample inlays to be removed") { counterExampleTexts().takeIf { it.isEmpty() } }
     }
 
     fun testVerifyActionWorksAfterAnUnsavedEdit() {
@@ -217,6 +225,13 @@ class DafnyVerificationEndToEndTest : CodeInsightFixtureTestCase<EmptyModuleFixt
     private fun runningClient(): LspClient? =
         LspClientManager.getInstance(project).getClients(DafnyLspIntegrationProvider::class.java)
             .firstOrNull { it.state == LspServerState.Running }
+
+    private fun counterExampleTexts(): List<Pair<Int, String>> = EdtTestUtil.runInEdtAndGet<List<Pair<Int, String>>, Throwable> {
+        val editor = myFixture.editor
+        editor.inlayModel.getAfterLineEndElementsInRange(0, editor.document.textLength)
+            .filter { it.isValid }
+            .map { editor.document.getLineNumber(it.offset) to it.renderer.toString() }
+    }
 
     private fun ghostTexts(): List<String> = EdtTestUtil.runInEdtAndGet<List<String>, Throwable> {
         val document = myFixture.editor.document

@@ -22,5 +22,17 @@
                 description="Ask the Dafny language server to stop verifying the method that starts at or above the caret">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
+        <action id="Dafny.ShowCounterExampleTrace"
+                class="com.jsoizo.intellij.dafny.lsp.DafnyShowCounterExampleTraceAction"
+                text="Show Dafny Counterexample"
+                description="Show the verification trace beside Dafny source lines">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="Dafny.HideCounterExampleTrace"
+                class="com.jsoizo.intellij.dafny.lsp.DafnyHideCounterExampleTraceAction"
+                text="Hide Dafny Counterexample"
+                description="Hide the verification trace beside Dafny source lines">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
     </actions>
 </idea-plugin>
