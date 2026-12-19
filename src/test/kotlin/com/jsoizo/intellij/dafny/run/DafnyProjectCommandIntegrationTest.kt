@@ -1,38 +1,23 @@
 package com.jsoizo.intellij.dafny.run
 
-import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.impl.ConsoleViewImpl
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.execution.util.ExecUtil
 import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.jsoizo.intellij.dafny.lsp.DafnySettings
 import com.jsoizo.intellij.dafny.lsp.testDafny
-import java.nio.file.Files
 import java.nio.file.Path
 
-class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
-    private val directories = mutableListOf<Path>()
+class DafnyProjectCommandIntegrationTest : DafnyRunTestCase() {
 
     override fun setUp() {
         super.setUp()
-        DafnySettings.getInstance(project).update { it.copy(executablePath = testDafny.toString()) }
-    }
-
-    override fun tearDown() {
-        try {
-            directories.forEach { it.toFile().deleteRecursively() }
-        } finally {
-            super.tearDown()
-        }
+        useDafny(testDafny)
     }
 
     fun testVerifyProjectUsesIncludesOptionsAndExcludes() {
-        val directory = tempProject("dafny-project-success")
+        val directory = tempDirectory("dafny-project-success")
         writeConfig(directory)
         write(directory.resolve("src/Excluded.dfy"), "method ExcludedFailure() {\n  assert false;\n}\n")
         write(
@@ -68,7 +53,7 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
     }
 
     fun testVerifyConsoleLinksErrorAndRelatedLocation() {
-        val directory = tempProject("dafny-project-failure")
+        val directory = tempDirectory("dafny-project-failure")
         writeConfig(directory)
         write(directory.resolve("src/Excluded.dfy"), "method ExcludedFailure() {\n  assert false;\n}\n")
         write(
@@ -84,7 +69,7 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
         val config = verifyConfiguration(directory).apply {
             dafnyOptions = "--use-basename-for-filename=true"
         }
-        val source = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(directory.resolve("src/Related.dfy")))
+        val source = localFile(directory.resolve("src/Related.dfy"))
         val editorManager = FileEditorManager.getInstance(project)
         assertFalse(editorManager.isFileOpen(source))
         val executor = DefaultRunExecutor.getRunExecutorInstance()
@@ -139,21 +124,8 @@ class DafnyProjectCommandIntegrationTest : BasePlatformTestCase() {
     }
 
     private fun verifyConfiguration(directory: Path): DafnyRunConfiguration =
-        ConfigurationTypeUtil.findConfigurationType(DafnyRunConfigurationType::class.java)
-            .createTemplateConfiguration(project)
-            .apply {
-                filePath = directory.resolve(DAFNY_PROJECT_FILE_NAME).toString()
-                operation = DafnyOperation.VERIFY
-            }
-
-    private fun tempProject(prefix: String): Path =
-        Files.createTempDirectory(prefix).toRealPath().also {
-            VfsRootAccess.allowRootAccess(testRootDisposable, it.toString())
-            directories.add(it)
+        configuration().apply {
+            filePath = directory.resolve(DAFNY_PROJECT_FILE_NAME).toString()
+            operation = DafnyOperation.VERIFY
         }
-
-    private fun write(path: Path, content: String): Path {
-        Files.createDirectories(path.parent)
-        return Files.writeString(path, content)
-    }
 }

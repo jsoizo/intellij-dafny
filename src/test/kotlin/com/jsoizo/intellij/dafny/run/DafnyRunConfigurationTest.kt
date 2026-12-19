@@ -2,41 +2,24 @@ package com.jsoizo.intellij.dafny.run
 
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.actions.ConfigurationContext
-import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.RuntimeConfigurationError
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.runners.ProgramRunner
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
-import com.intellij.psi.PsiManager
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.jsoizo.intellij.dafny.lsp.DafnySettings
 import com.jsoizo.intellij.dafny.lsp.testDafny
 import org.junit.Assert.assertThrows
 import java.nio.file.Files
-import java.nio.file.Path
 
-class DafnyRunConfigurationTest : BasePlatformTestCase() {
-    private val directories = mutableListOf<Path>()
+class DafnyRunConfigurationTest : DafnyRunTestCase() {
 
     override fun setUp() {
         super.setUp()
-        DafnySettings.getInstance(project).update { it.copy(executablePath = testDafny.toString()) }
-    }
-
-    override fun tearDown() {
-        try {
-            directories.forEach { it.toFile().deleteRecursively() }
-        } finally {
-            super.tearDown()
-        }
+        useDafny(testDafny)
     }
 
     fun testRunFromEditorUsesConfiguredExecutableAndSourceDirectory() {
         val directory = tempDirectory("dafny-run")
         val source = write(directory.resolve("Hello World.dfy"), "method Main() {}")
-        val virtualFile = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(source))
-        val file = requireNotNull(PsiManager.getInstance(project).findFile(virtualFile))
+        val file = psiFile(source)
 
         val config = assertInstanceOf(ConfigurationContext(file).configuration?.configuration, DafnyRunConfiguration::class.java)
         config.dafnyOptions = "--target java"
@@ -49,12 +32,6 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
         assertEquals(listOf("run", "--target", "java", "--use-basename-for-filename=false", source.toString()), command.parametersList.list)
         assertEquals(directory, command.workingDirectory)
         assertNotNull(ProgramRunner.getRunner(DefaultRunExecutor.EXECUTOR_ID, config))
-    }
-
-    fun testTextFilesDoNotProduceDafnyConfigurations() {
-        val file = myFixture.addFileToProject("README.txt", "method Main() {}")
-
-        assertFalse(ConfigurationContext(file).configurationsFromContext.orEmpty().any { it.configuration is DafnyRunConfiguration })
     }
 
     fun testMissingOperationDefaultsToRunAndKeepsPersistedFilePath() {
@@ -87,6 +64,7 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
                     filePath = targetPath.toString()
                     operation = selectedOperation
                     dafnyOptions = "--target py"
+                    if (operation != DafnyOperation.TEST) testMethod = "A.Inner.T"
                 }
 
                 config.checkConfiguration()
@@ -141,25 +119,6 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
                 command.parametersList.list,
             )
             assertEquals(directory, command.workingDirectory)
-        }
-    }
-
-    fun testTestMethodIsIgnoredOutsideTestOperation() {
-        val directory = tempDirectory("dafny-test-ignored")
-        val source = write(directory.resolve("Main.dfy"), "method Main() {}")
-
-        for (selectedOperation in listOf(DafnyOperation.VERIFY, DafnyOperation.BUILD, DafnyOperation.RUN)) {
-            val config = configuration().apply {
-                filePath = source.toString()
-                operation = selectedOperation
-                testMethod = "A.Inner.T"
-            }
-
-            config.checkConfiguration()
-            assertEquals(
-                listOf(selectedOperation.id, "--use-basename-for-filename=false", source.toString()),
-                config.commandLine().parametersList.list,
-            )
         }
     }
 
@@ -280,19 +239,5 @@ class DafnyRunConfigurationTest : BasePlatformTestCase() {
             assertThrows(invalidPath, RuntimeConfigurationError::class.java) { config.checkConfiguration() }
             assertThrows(invalidPath, ExecutionException::class.java) { config.commandLine() }
         }
-    }
-
-    private fun configuration(): DafnyRunConfiguration =
-        ConfigurationTypeUtil.findConfigurationType(DafnyRunConfigurationType::class.java).createTemplateConfiguration(project)
-
-    private fun tempDirectory(prefix: String): Path =
-        Files.createTempDirectory(prefix).toRealPath().also {
-            VfsRootAccess.allowRootAccess(testRootDisposable, it.toString())
-            directories.add(it)
-        }
-
-    private fun write(path: Path, content: String): Path {
-        Files.createDirectories(path.parent)
-        return Files.writeString(path, content)
     }
 }

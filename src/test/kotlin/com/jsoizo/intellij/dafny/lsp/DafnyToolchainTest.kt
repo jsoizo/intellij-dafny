@@ -44,16 +44,11 @@ class DafnyToolchainTest : BasePlatformTestCase() {
         assertEquals(DafnyToolchain.Unsupported(dafny3, DafnyVersion(3, 13, 1)), resolveDafnyToolchain(dafny3.toString()))
     }
 
-    fun testOutputThatIsNotAVersionIsUnusable() {
-        val garbage = script("echo 'Unhandled exception'")
-
-        assertEquals(DafnyToolchain.Unusable(garbage), resolveDafnyToolchain(garbage.toString()))
-    }
-
-    fun testFailingVersionCommandIsUnusable() {
-        val failing = script("echo 4.11.0; exit 3")
-
-        assertEquals(DafnyToolchain.Unusable(failing), resolveDafnyToolchain(failing.toString()))
+    fun testInvalidOrFailedVersionCommandIsUnusable() {
+        for (body in listOf("echo 'Unhandled exception'", "echo 4.999999999999.0", "echo 4.11.0; exit 3")) {
+            val executable = script(body)
+            assertEquals(body, DafnyToolchain.Unusable(executable), resolveDafnyToolchain(executable.toString()))
+        }
     }
 
     private fun script(body: String): Path {

@@ -18,49 +18,24 @@ import java.nio.file.Path
 internal data class DafnyDiagnosticMatch(
     val path: String,
     val position: SourcePosition,
+    val locationStartOffset: Int,
     val locationEndOffset: Int,
-    val locationStartOffset: Int = 0,
 )
 
-internal object DafnyDiagnosticParser {
-    private val DIAGNOSTIC = Regex(
-        """((.+?)\((\d+),(\d+)\)):\s*(?:(?:Error|Warning|Info):.*|Related location(?::.*)?)""",
-    )
+private const val LOCATION = """((.+?)\((\d+),(\d+)\))"""
+
+internal enum class DafnyDiagnosticParser(private val pattern: Regex) {
+    DIAGNOSTIC(Regex("""$LOCATION:\s*(?:(?:Error|Warning|Info):.*|Related location(?::.*)?)""")),
+    TEST_FAILURE(Regex("""(?:[ \t]+|\[Program halted][ \t]+)$LOCATION:\s*\S.*"""));
 
     fun parse(line: String): DafnyDiagnosticMatch? {
-        val match = DIAGNOSTIC.matchEntire(line.removeSuffix("\n").removeSuffix("\r")) ?: return null
-        val (location, path, lineNumber, columnNumber) = match.destructured
+        val match = pattern.matchEntire(line.removeSuffix("\n").removeSuffix("\r")) ?: return null
+        val (_, path, lineNumber, columnNumber) = match.destructured
         if (path.isBlank()) return null
-        val reportedLine = lineNumber.toIntOrNull() ?: return null
+        val reportedLine = lineNumber.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val column = columnNumber.toIntOrNull() ?: return null
-        if (reportedLine < 1) return null
-        return DafnyDiagnosticMatch(
-            path = path,
-            position = SourcePosition(reportedLine - 1, column),
-            locationEndOffset = location.length,
-        )
-    }
-}
-
-internal object DafnyTestFailureParser {
-    private val TEST_FAILURE = Regex(
-        """(?:^[ \t]+|^\[Program halted][ \t]+)((.+?)\((\d+),(\d+)\)):\s*\S.*$""",
-    )
-
-    fun parse(line: String): DafnyDiagnosticMatch? {
-        val match = TEST_FAILURE.matchEntire(line.removeSuffix("\n").removeSuffix("\r")) ?: return null
-        val (location, path, lineNumber, columnNumber) = match.destructured
-        if (path.isBlank()) return null
-        val reportedLine = lineNumber.toIntOrNull() ?: return null
-        val column = columnNumber.toIntOrNull() ?: return null
-        if (reportedLine < 1) return null
-        val locationStart = match.groups[1]?.range?.first ?: return null
-        return DafnyDiagnosticMatch(
-            path = path,
-            position = SourcePosition(reportedLine - 1, column),
-            locationEndOffset = locationStart + location.length,
-            locationStartOffset = locationStart,
-        )
+        val location = match.groups[1]?.range ?: return null
+        return DafnyDiagnosticMatch(path, SourcePosition(reportedLine - 1, column), location.first, location.last + 1)
     }
 }
 
@@ -76,9 +51,9 @@ internal class DafnyConsoleFilter(
 ) : Filter, DumbAware {
     override fun applyFilter(text: String, entireLength: Int): Filter.Result? {
         val match = if (matchTestFailures) {
-            DafnyTestFailureParser.parse(text) ?: DafnyDiagnosticParser.parse(text)
+            DafnyDiagnosticParser.TEST_FAILURE.parse(text) ?: DafnyDiagnosticParser.DIAGNOSTIC.parse(text)
         } else {
-            DafnyDiagnosticParser.parse(text)
+            DafnyDiagnosticParser.DIAGNOSTIC.parse(text)
         } ?: return null
         val path = resolveLocalPath(match.path, workingDirectory) ?: return null
         val file = resolver.resolve(path)
