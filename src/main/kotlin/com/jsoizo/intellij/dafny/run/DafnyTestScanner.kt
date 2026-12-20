@@ -3,138 +3,89 @@ package com.jsoizo.intellij.dafny.run
 import com.intellij.psi.TokenType
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.jsoizo.intellij.dafny.lexer.DafnyLexer
 import com.jsoizo.intellij.dafny.lexer.DafnyTokenTypes as T
 import com.jsoizo.intellij.dafny.psi.DafnyFile
+import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 
 internal data class DafnyTestDeclaration(
     val qualifiedName: String,
     val nameOffset: Int,
 )
 
-private const val TEST_ATTRIBUTE = "{:test"
-
-private val FUNCTION_MODIFIERS = setOf("function", "predicate")
-
-private class Block(val isModule: Boolean, val moduleName: String? = null)
-
-private class PendingModule(val baseDepth: Int) {
-    val nameParts = mutableListOf<String>()
-    var readingName = true
+private sealed interface Declaration {
+    data class Module(val parts: PersistentList<String> = persistentListOf(), val refining: Boolean = false) : Declaration
+    data object Method : Declaration
+    data object TestMethod : Declaration
 }
 
-private class PendingMethod(val baseDepth: Int) {
-    var hasTest = false
-}
-
-internal fun findDafnyTests(text: CharSequence): List<DafnyTestDeclaration> {
+internal fun findDafnyTests(text: CharSequence): List<DafnyTestDeclaration> = buildList {
     val lexer = DafnyLexer()
     lexer.start(text)
-    val tests = mutableListOf<DafnyTestDeclaration>()
-    val frames = ArrayDeque<Block>()
-    var pendingModule: PendingModule? = null
-    var pendingMethod: PendingMethod? = null
+    val modules = ArrayDeque<String>()
+    var pending: Declaration? = null
     var previousKeyword: String? = null
     while (lexer.tokenType != null) {
         val type = lexer.tokenType
-        val tokenText = text.subSequence(lexer.tokenStart, lexer.tokenEnd).toString()
-        val tokenStart = lexer.tokenStart
-        lexer.advance()
-        if (type == TokenType.WHITE_SPACE || type == T.LINE_COMMENT || type == T.BLOCK_COMMENT) continue
-
-        if (type == T.ATTRIBUTE_START) {
-            pendingMethod?.let { method ->
-                if (frames.size == method.baseDepth && tokenText == TEST_ATTRIBUTE) method.hasTest = true
-            }
-            frames.addLast(Block(isModule = false))
-            previousKeyword = null
-            continue
-        }
-        if (type == T.LBRACE) {
-            val module = pendingModule
-            if (module != null && frames.size == module.baseDepth) {
-                frames.addLast(Block(isModule = true, moduleName = module.nameParts.joinToString(".").ifEmpty { null }))
-                pendingModule = null
-                pendingMethod = null
-            } else {
-                if (pendingMethod?.let { frames.size == it.baseDepth } == true) pendingMethod = null
-                frames.addLast(Block(isModule = false))
-            }
-            previousKeyword = null
-            continue
-        }
-        if (type == T.RBRACE) {
-            if (frames.isNotEmpty()) frames.removeLast()
-            if (pendingModule?.let { frames.size < it.baseDepth } == true) pendingModule = null
-            if (pendingMethod?.let { frames.size < it.baseDepth } == true) pendingMethod = null
-            previousKeyword = null
+        if (type == TokenType.WHITE_SPACE || type == T.LINE_COMMENT || type == T.BLOCK_COMMENT) {
+            lexer.advance()
             continue
         }
 
-        val pending = pendingMethod
-        if (pending != null && frames.size == pending.baseDepth) {
-            if (type == T.FUNCTION_DECLARATION) {
-                if (pending.hasTest) {
-                    tests.add(
-                        DafnyTestDeclaration(
-                            qualifiedName = modulePrefix(frames) + tokenText,
-                            nameOffset = tokenStart,
-                        ),
-                    )
-                }
-                pendingMethod = null
-                previousKeyword = null
+        val declaration = pending
+        val keyword = if (type == T.KEYWORD) lexer.tokenText else null
+        val modifier = previousKeyword
+        previousKeyword = keyword
+        when (type) {
+            T.ATTRIBUTE_START -> {
+                if (declaration == Declaration.Method && lexer.tokenText == "{:test") pending = Declaration.TestMethod
+                lexer.skipBlock()
                 continue
             }
-            pendingMethod = null
-        }
-
-        if (type == T.KEYWORD) {
-            val declarationLevel = frames.all { it.isModule }
-            when {
-                tokenText == "module" && declarationLevel -> {
-                    pendingModule = PendingModule(frames.size)
-                    pendingMethod = null
+            T.LBRACE -> {
+                pending = null
+                if (declaration !is Declaration.Module) {
+                    lexer.skipBlock()
+                    continue
                 }
-                tokenText == "method" && declarationLevel && previousKeyword !in FUNCTION_MODIFIERS -> {
-                    if (pendingModule?.let { frames.size == it.baseDepth } == true) pendingModule = null
-                    pendingMethod = PendingMethod(frames.size)
-                }
-                else -> {
-                    val module = pendingModule
-                    if (module != null && frames.size == module.baseDepth) {
-                        if (tokenText == "refines") module.readingName = false else pendingModule = null
+                modules.addLast(declaration.parts.joinToString("") { "$it." })
+            }
+            T.RBRACE -> if (modules.removeLastOrNull() != null) pending = null
+            T.KEYWORD -> pending = when (keyword) {
+                "module" -> Declaration.Module()
+                "refines" -> (declaration as? Declaration.Module)?.copy(refining = true)
+                "method" -> if (modifier == "function" || modifier == "predicate") null else Declaration.Method
+                else -> null
+            }
+            else -> {
+                if (declaration is Declaration.Module) {
+                    if (!declaration.refining && (type == T.IDENTIFIER || type == T.FUNCTION_CALL)) {
+                        pending = declaration.copy(parts = declaration.parts.add(lexer.tokenText))
                     }
+                } else {
+                    if (declaration == Declaration.TestMethod && type == T.FUNCTION_DECLARATION) {
+                        add(DafnyTestDeclaration(modules.joinToString("") + lexer.tokenText, lexer.tokenStart))
+                    }
+                    pending = null
                 }
             }
-            previousKeyword = tokenText
-            continue
         }
-
-        val module = pendingModule
-        if (module != null && frames.size == module.baseDepth && module.readingName &&
-            (type == T.IDENTIFIER || type == T.FUNCTION_CALL)
-        ) {
-            module.nameParts.add(tokenText)
-        }
-        previousKeyword = null
+        lexer.advance()
     }
-    return tests
 }
 
-private fun modulePrefix(frames: Collection<Block>): String {
-    val names = frames.asSequence()
-        .filter { it.isModule }
-        .mapNotNull { it.moduleName }
-        .toList()
-    return if (names.isEmpty()) "" else names.joinToString(separator = ".", postfix = ".")
+private fun DafnyLexer.skipBlock() {
+    var depth = 1
+    advance()
+    while (depth > 0 && tokenType != null) {
+        when (tokenType) {
+            T.LBRACE, T.ATTRIBUTE_START -> depth++
+            T.RBRACE -> depth--
+        }
+        advance()
+    }
 }
 
 internal fun DafnyFile.dafnyTests(): List<DafnyTestDeclaration> =
-    CachedValuesManager.getCachedValue(this) {
-        CachedValueProvider.Result.create(
-            findDafnyTests(text),
-            PsiModificationTracker.getInstance(project),
-        )
-    }
+    CachedValuesManager.getCachedValue(this) { CachedValueProvider.Result.create(findDafnyTests(text), this) }

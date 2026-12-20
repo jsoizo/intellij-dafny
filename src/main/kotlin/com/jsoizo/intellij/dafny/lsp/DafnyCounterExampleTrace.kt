@@ -16,13 +16,11 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
-import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
-import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
-import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.jsoizo.intellij.dafny.domain.DocumentUri
 import com.jsoizo.intellij.dafny.domain.SourcePosition
+import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.collections.immutable.toPersistentList
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -38,14 +36,12 @@ internal class DafnyCounterExample private constructor(val position: SourcePosit
     }
 }
 
-internal class CounterExampleTrace private constructor(items: List<DafnyCounterExample>) {
-    val items = items.toPersistentList()
-
+internal class CounterExampleTrace private constructor(val items: PersistentList<DafnyCounterExample>) {
     companion object {
-        fun forDocument(document: Document, items: List<DafnyCounterExample>): CounterExampleTrace? {
-            val valid = items.filter { item ->
+        fun forDocument(document: Document, items: PersistentList<DafnyCounterExample>): CounterExampleTrace? {
+            val valid = items.removeAll { item ->
                 val (line, character) = item.position
-                line < document.lineCount && character <= document.getLineEndOffset(line) - document.getLineStartOffset(line)
+                line >= document.lineCount || character > document.getLineEndOffset(line) - document.getLineStartOffset(line)
             }
             return if (valid.isEmpty()) null else CounterExampleTrace(valid)
         }
@@ -131,8 +127,9 @@ internal class DafnyCounterExampleTraceService(private val project: Project) : D
         val loading = Loading(uri, stamp, future)
         states = states.put(file, loading)
         future.whenComplete { items, _ ->
+            val snapshot = items.orEmpty().toPersistentList()
             ApplicationManager.getApplication().invokeLater(
-                { finish(file, loading, items.orEmpty()) },
+                { finish(file, loading, snapshot) },
                 project.disposed,
             )
         }
@@ -155,7 +152,7 @@ internal class DafnyCounterExampleTraceService(private val project: Project) : D
     fun clear() = states.keys.forEach(::hide)
 
     @RequiresEdt
-    private fun finish(file: VirtualFile, loading: Loading, items: List<DafnyCounterExample>) {
+    private fun finish(file: VirtualFile, loading: Loading, items: PersistentList<DafnyCounterExample>) {
         if (states[file] !== loading) return
         val trace = FileDocumentManager.getInstance().getCachedDocument(file)
             ?.takeIf { it.modificationStamp == loading.stamp }
@@ -178,10 +175,6 @@ internal class DafnyCounterExampleTraceService(private val project: Project) : D
     ) : TraceState
 
     private class Visible(override val uri: DocumentUri, val stamp: Long, val trace: CounterExampleTrace) : TraceState
-
-    private fun VFileEvent.changesPath() =
-        this is VFileDeleteEvent || this is VFileMoveEvent ||
-            this is VFilePropertyChangeEvent && propertyName == VirtualFile.PROP_NAME
 
     companion object {
         fun getInstance(project: Project): DafnyCounterExampleTraceService = project.service()

@@ -12,16 +12,41 @@ import com.jsoizo.intellij.dafny.domain.DafnyVerificationStatus
 import com.jsoizo.intellij.dafny.domain.DocumentUri
 import com.jsoizo.intellij.dafny.domain.VerificationEvent
 import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.Range
 
 class DafnyVerificationStatusTest : BasePlatformTestCase() {
     private val service get() = DafnyVerificationStatusService.getInstance(project)
 
     override fun tearDown() {
         try {
-            service.dispatch(VerificationEvent.ServerStopped)
+            service.clear()
         } finally {
             super.tearDown()
         }
+    }
+
+    fun testRenameDropsOldIconsAndStatusEvenIfTheNameIsReused() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        val file = myFixture.file.virtualFile
+        service.dispatch(status(ABS to DafnyVerificationStatus.RUNNING))
+        val client = DafnyLsp4jClient(IgnoringNotificationsHandler, DafnyLspClientDescriptor(project))
+        client.symbolStatus(SymbolStatusParams(uri(), listOf(NamedVerifiable(Range(ABS, Position(0, 10)), 2))))
+
+        WriteCommandAction.runWriteCommandAction(project) { file.rename(this, "renamed.dfy") }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+        assertEmpty(gutterMarks().entries)
+        WriteCommandAction.runWriteCommandAction(project) { file.rename(this, "a.dfy") }
+        assertEmpty(service.verifiables(file))
+    }
+
+    fun testDeletionDropsCachedStatus() {
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        val file = myFixture.file.virtualFile
+        service.dispatch(status(ABS to DafnyVerificationStatus.RUNNING))
+        FileEditorManager.getInstance(project).closeFile(file)
+        WriteCommandAction.runWriteCommandAction(project) { file.delete(this) }
+        myFixture.configureByText("a.dfy", TWO_METHODS)
+        assertEmpty(service.verifiables(myFixture.file.virtualFile))
     }
 
     fun testEachMethodGetsTheIconAndTooltipOfItsStatusOnItsNameLine() {
@@ -45,40 +70,21 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         assertEquals(statuses.size, statuses.map { it.tooltip }.distinct().size)
     }
 
-    fun testANewerStatusReplacesTheIcons() {
+    fun testEditKeepsIconsUntilTheNextStatusReplacesThem() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.dispatch(status(ABS to DafnyVerificationStatus.QUEUED, GOOD to DafnyVerificationStatus.QUEUED))
-
-        service.dispatch(status(ABS to DafnyVerificationStatus.RUNNING))
-
-        assertEquals(mapOf(0 to DafnyVerificationStatus.RUNNING.icon), gutterMarks().mapValues { it.value.icon })
-    }
-
-    fun testAStatusThatArrivesAfterAnEditStillReplacesTheOldOne() {
-        myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.dispatch(status(ABS to DafnyVerificationStatus.ERROR))
+        service.dispatch(status(ABS to DafnyVerificationStatus.CORRECT, GOOD to DafnyVerificationStatus.QUEUED))
         WriteCommandAction.runWriteCommandAction(project) {
             val document = myFixture.editor.document
             document.insertString(document.text.indexOf("y := x;"), "// edited\n  ")
         }
+
+        assertEquals(DafnyVerificationStatus.CORRECT.icon, gutterMarks().getValue(0).icon)
+        assertEquals(DafnyVerificationStatus.CORRECT, service.verifiables(myFixture.file.virtualFile).first().status)
 
         service.dispatch(status(ABS to DafnyVerificationStatus.STALE))
 
         assertEquals(mapOf(0 to DafnyVerificationStatus.STALE.icon), gutterMarks().mapValues { it.value.icon })
-        assertEquals(listOf(DafnyVerificationStatus.STALE), service.verifiables(myFixture.file.virtualFile).map { it.status })
-    }
-
-    fun testEditingTheFileKeepsTheIconsAndTheStatus() {
-        myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.dispatch(status(ABS to DafnyVerificationStatus.CORRECT))
-
-        WriteCommandAction.runWriteCommandAction(project) {
-            val document = myFixture.editor.document
-            document.insertString(document.text.indexOf("y := x;"), "// edited\n  ")
-        }
-
-        assertEquals(mapOf(0 to DafnyVerificationStatus.CORRECT.icon), gutterMarks().mapValues { it.value.icon })
-        assertEquals(listOf(DafnyVerificationStatus.CORRECT), service.verifiables(myFixture.file.virtualFile).map { it.status })
+        assertEquals(DafnyVerificationStatus.STALE, service.verifiables(myFixture.file.virtualFile).single().status)
     }
 
     fun testReopeningTheFileShowsItsIconsOnce() {
@@ -96,7 +102,7 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         assertEquals(listOf(0 to DafnyVerificationStatus.CORRECT.icon), icons)
     }
 
-    fun testAFailedCompilationShowsQueuedAndRunningMethodsAsStale() {
+    fun testRunningStatusIsStaleOnlyWhileCompilationFails() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
         service.dispatch(status(ABS to DafnyVerificationStatus.RUNNING, GOOD to DafnyVerificationStatus.CORRECT))
 
@@ -106,6 +112,9 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
             mapOf(0 to DafnyVerificationStatus.STALE.icon, 6 to DafnyVerificationStatus.CORRECT.icon),
             gutterMarks().mapValues { it.value.icon },
         )
+
+        service.dispatch(VerificationEvent.Compilation(DocumentUri(uri()), CompilationOutcome.SUCCEEDED))
+        assertEquals(DafnyVerificationStatus.RUNNING.icon, gutterMarks().getValue(0).icon)
     }
 
     fun testAStatusThatArrivesAfterAFailedCompilationShowsQueuedAndRunningMethodsAsStale() {
@@ -120,43 +129,25 @@ class DafnyVerificationStatusTest : BasePlatformTestCase() {
         )
     }
 
-    fun testASucceededCompilationShowsRunningMethodsAgain() {
+    fun testStoppingTheServerClearsIconsAndCompilationFailures() {
         myFixture.configureByText("a.dfy", TWO_METHODS)
         service.dispatch(status(ABS to DafnyVerificationStatus.RUNNING))
         service.dispatch(VerificationEvent.Compilation(DocumentUri(uri()), CompilationOutcome.FAILED))
-
-        service.dispatch(VerificationEvent.Compilation(DocumentUri(uri()), CompilationOutcome.SUCCEEDED))
-
-        assertEquals(mapOf(0 to DafnyVerificationStatus.RUNNING.icon), gutterMarks().mapValues { it.value.icon })
-    }
-
-    fun testStoppingTheServerForgetsAFailedCompilation() {
-        myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.dispatch(VerificationEvent.Compilation(DocumentUri(uri()), CompilationOutcome.FAILED))
-        DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
-        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
-
-        service.dispatch(status(ABS to DafnyVerificationStatus.RUNNING))
-
-        assertEquals(mapOf(0 to DafnyVerificationStatus.RUNNING.icon), gutterMarks().mapValues { it.value.icon })
-    }
-
-    fun testStoppingTheServerRemovesTheIcons() {
-        myFixture.configureByText("a.dfy", TWO_METHODS)
-        service.dispatch(status(ABS to DafnyVerificationStatus.CORRECT))
 
         DafnyLspClientDescriptor(project).lspServerListener.serverStopped(true)
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertEmpty(gutterMarks().entries)
         assertEmpty(service.verifiables(myFixture.file.virtualFile))
+        service.dispatch(status(ABS to DafnyVerificationStatus.RUNNING))
+        assertEquals(DafnyVerificationStatus.RUNNING.icon, gutterMarks().getValue(0).icon)
     }
 
     private fun uri() = DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile)
 
     private fun status(vararg verifiables: Pair<Position, DafnyVerificationStatus>) = VerificationEvent.Symbols(
         DocumentUri(uri()),
-        verifiables.map { (start, status) -> DafnyVerifiable(start.toSourcePosition(), status) },
+        verifiables.map { (start, status) -> DafnyVerifiable(requireNotNull(start.toSourcePosition()), status) },
     )
 
     private fun gutterMarks(document: com.intellij.openapi.editor.Document = myFixture.editor.document) =

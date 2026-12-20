@@ -7,6 +7,10 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.jsoizo.intellij.dafny.domain.DocumentUri
 
 internal class DafnyEditorDocuments(private val project: Project) {
@@ -19,6 +23,10 @@ internal class DafnyEditorDocuments(private val project: Project) {
             .filter { target == null || uri(it) == target }
             .mapNotNull { FileDocumentManager.getInstance().getCachedDocument(it) }
 }
+
+internal fun VFileEvent.changesPath() =
+    this is VFileDeleteEvent || this is VFileMoveEvent ||
+        this is VFilePropertyChangeEvent && propertyName == VirtualFile.PROP_NAME
 
 internal fun MarkupModel.removeHighlighters(predicate: (RangeHighlighter) -> Boolean) {
     allHighlighters.filter(predicate).forEach(::removeHighlighter)

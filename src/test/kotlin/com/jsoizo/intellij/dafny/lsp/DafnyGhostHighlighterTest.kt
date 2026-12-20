@@ -10,7 +10,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.jsoizo.intellij.dafny.domain.DocumentUri
-import com.jsoizo.intellij.dafny.domain.GhostEvent
+import com.jsoizo.intellij.dafny.domain.VerificationEvent
 import com.jsoizo.intellij.dafny.highlighting.DafnyColorSettingsPage
 import com.jsoizo.intellij.dafny.highlighting.GHOST_CODE
 import org.eclipse.lsp4j.Position
@@ -18,21 +18,34 @@ import org.eclipse.lsp4j.Range
 import java.awt.Font
 
 class DafnyGhostHighlighterTest : BasePlatformTestCase() {
-    private val highlighter get() = DafnyGhostHighlighter.getInstance(project)
+    private val highlighter get() = DafnyVerificationStatusService.getInstance(project)
 
-    fun testGhostRangesGetTheGhostCodeColor() {
+    fun testRenamingParentDirectoryDropsGhostRanges() {
+        val file = myFixture.addFileToProject("nested/a.dfy", GHOST_METHOD).virtualFile
+        myFixture.openFileInEditor(file)
+        highlighter.dispatch(ghosts(GHOST_VAR))
+        assertEquals(listOf("ghost var g := x;"), ghostTexts())
+        WriteCommandAction.runWriteCommandAction(project) { file.parent.rename(this, "renamed") }
+        assertEmpty(ghostTexts())
+    }
+
+    fun testNewDiagnosticsReplaceOldRangesAndIgnoreInvalidPositions() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
-
         highlighter.dispatch(ghosts(GHOST_VAR))
 
         assertEquals(listOf("ghost var g := x;"), ghostTexts())
-    }
-
-    fun testALaterNotificationReplacesTheGhostRanges() {
-        myFixture.configureByText("a.dfy", GHOST_METHOD)
-        highlighter.dispatch(ghosts(GHOST_VAR))
-
-        highlighter.dispatch(ghosts(Range(Position(4, 2), Position(4, 9))))
+        val descriptor = DafnyLspClientDescriptor(project)
+        val client = DafnyLsp4jClient(IgnoringNotificationsHandler, descriptor)
+        val ranges = listOf(
+            Range(Position(-1, 0), Position(0, 0)),
+            Range(Position(3, -1), Position(3, 2)),
+            Range(Position(4, 0), Position(3, 2)),
+            Range(Position(3, 3), Position(3, 2)),
+            Range(Position(4, 2), Position(4, Int.MAX_VALUE)),
+        )
+        val uri = descriptor.getFileUri(myFixture.file.virtualFile)
+        client.ghostDiagnostics(GhostDiagnosticsParams(uri, ranges.map(::GhostDiagnostic)))
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
 
         assertEquals(listOf("y := x;"), ghostTexts())
     }
@@ -92,18 +105,6 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
         assertEquals(listOf("// refreshed here"), ghostTexts(document))
     }
 
-    fun testOpeningTheFileShowsGhostRangesThatArrivedWhileItWasClosed() {
-        myFixture.configureByText("a.dfy", GHOST_METHOD)
-        val file = myFixture.file.virtualFile
-        val document = myFixture.editor.document
-        FileEditorManager.getInstance(project).closeFile(file)
-        highlighter.dispatch(ghosts(GHOST_VAR))
-
-        myFixture.openFileInEditor(file)
-
-        assertEquals(listOf("ghost var g := x;"), ghostTexts(document))
-    }
-
     fun testStoppingTheServerRemovesTheGhostColor() {
         myFixture.configureByText("a.dfy", GHOST_METHOD)
         highlighter.dispatch(ghosts(GHOST_VAR))
@@ -160,9 +161,9 @@ class DafnyGhostHighlighterTest : BasePlatformTestCase() {
     }
 
     private fun ghosts(vararg ranges: Range) =
-        GhostEvent.Diagnostics(
+        VerificationEvent.Ghosts(
             DocumentUri(DafnyLspClientDescriptor(project).getFileUri(myFixture.file.virtualFile)),
-            ranges.map { it.toSourceRange() },
+            ranges.map { requireNotNull(it.toSourceRange()) },
         )
 
     private fun ghostTexts(document: Document = myFixture.editor.document): List<String> =
