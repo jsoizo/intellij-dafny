@@ -3,27 +3,21 @@
     <name>Dafny</name>
     <vendor url="https://github.com/jsoizo">jsoizo</vendor>
     <description><![CDATA[
-    <p>Unofficial editor support for <a href="https://dafny.org/">Dafny</a> source files (<code>.dfy</code>). Tested with IntelliJ IDEA 2026.1.4.</p>
+    <p>Edit, verify, and run <a href="https://dafny.org/">Dafny</a> code in JetBrains IDEs.
+    Unofficial plugin. Tested with IntelliJ IDEA 2026.1.4.</p>
     <ul>
-      <li>Syntax highlighting with a color settings page</li>
-      <li>Comment with Line Comment and Comment with Block Comment</li>
-      <li>Brace matching and automatic closing</li>
-      <li>Spellchecking in comments</li>
-      <li>Run Dafny files, verify, build, run, or test Dafny projects from <code>dfyconfig.toml</code>,
-        and run <code>{:test}</code> Dafny methods from the editor gutter, with output in the Run tool window</li>
-      <li>Syntax, type, and verification errors from the Dafny language server.
-        Dafny verifies a file when you save it by default.</li>
-      <li>The verification state of each method in the gutter.
-        Click an icon, or use <b>Verify Dafny Method at Caret</b>, to verify one method without saving</li>
-      <li>Show or hide Dafny counterexample assumptions as end-of-line inlays after a verification failure</li>
-      <li>Ghost code in italics, with a style you can change</li>
-      <li>Quick documentation, Go to Declaration, Find Usages, completion, Structure, Rename, Reformat Code, parameter info,
-        and quick fixes from the Dafny language server</li>
+      <li>Syntax highlighting, comments, and brace matching for <code>.dfy</code> files</li>
+      <li>Verification errors, method status, and inline counterexamples</li>
+      <li>Run files and test methods; verify, build, run, or test <code>dfyconfig.toml</code> projects</li>
+      <li>Completion, navigation, rename, formatting, and quick fixes</li>
     </ul>
     <p>To run Dafny programs or use the language server, <a href="https://dafny.org/latest/Installation">install Dafny 4</a>.
     Language server features require an IDE with the IntelliJ Platform's built-in LSP support.
     The plugin looks for <code>dafny</code> on PATH.
-    To use another Dafny, set its path in <b>Settings | Languages &amp; Frameworks | Dafny</b>.</p>
+    To use another Dafny, set its path in <b>Settings | Languages &amp; Frameworks | Dafny</b>.
+    By default, Dafny verifies files on save.</p>
+    <p><a href="https://github.com/jsoizo/intellij-dafny#readme">Documentation</a> |
+    <a href="https://github.com/jsoizo/intellij-dafny/issues">Issues</a></p>
     ]]></description>
     <change-notes><![CDATA[
     <p>Changes in 0.2.0:</p>
