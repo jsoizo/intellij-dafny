@@ -11,6 +11,7 @@ import com.intellij.openapi.fileEditor.TextEditor
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.jsoizo.intellij.dafny.domain.DafnyCounterExample
 import com.jsoizo.intellij.dafny.domain.SourcePosition
 import java.util.concurrent.CompletableFuture
 
@@ -59,7 +60,7 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
         service.show(file) { retry }
         dispatchEvents()
         assertEmpty(counterExampleTexts())
-        val items = mutableListOf(trace("new"))
+        val items = mutableListOf(trace("new"), trace("outside", line = 20), trace("too far", character = 100))
         retry.complete(items)
         items.clear()
         dispatchEvents()
@@ -70,6 +71,21 @@ class DafnyCounterExampleTraceTest : BasePlatformTestCase() {
 
         assertFalse(service.isShowing(file))
         assertEmpty(counterExampleTexts())
+    }
+
+    fun testHideDuringStartupDoesNotReplaceARetry() {
+        configureFile()
+        val file = myFixture.file.virtualFile
+        val pending = CompletableFuture<List<DafnyCounterExample>>()
+        service.show(file) {
+            service.hide(file)
+            service.show(file) { CompletableFuture.completedFuture(listOf(trace("retry"))) }
+            pending
+        }
+        dispatchEvents()
+
+        assertTrue(pending.isCancelled)
+        assertEquals(listOf("retry"), counterExampleTexts())
     }
 
     fun testInvalidAndFailedRequestsAllowRetry() {

@@ -25,7 +25,7 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
         config.dafnyOptions = "--target java"
         config.checkConfiguration()
 
-        val command = config.commandLine()
+        val command = config.runSpec().commandLine()
         assertEquals("Hello World", config.name)
         assertEquals(DafnyOperation.RUN, config.operation)
         assertEquals(testDafny.toString(), command.exePath)
@@ -45,7 +45,7 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
 
         config.checkConfiguration()
         config.setGeneratedName()
-        val command = config.commandLine()
+        val command = config.runSpec().commandLine()
 
         assertEquals(DafnyOperation.RUN, config.operation)
         assertEquals("Hello World", config.name)
@@ -68,7 +68,7 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
                 }
 
                 config.checkConfiguration()
-                val command = config.commandLine()
+                val command = config.runSpec().commandLine()
 
                 assertEquals(selectedOperation, config.operation)
                 assertEquals(testDafny.toString(), command.exePath)
@@ -81,14 +81,7 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
         }
     }
 
-    fun testManualMethodNameEscapesRegexMetacharacters() {
-        assertEquals(
-            "^a_b\\+b\\*\\(c\\)\\[d\\]\\{e\\}\\|f\\^g\\\$h\\\\i\$",
-            dafnyTestMethodPattern("a_b+b*(c)[d]{e}|f^g\$h\\i"),
-        )
-    }
-
-    fun testTestMethodFiltersDafnyTestCommandForSourceAndProjectTargets() {
+    fun testRunSpecKeepsTheSelectedTestAfterConfigurationChanges() {
         val directory = tempDirectory("dafny-test-command")
         val source = write(directory.resolve("Main.dfy"), "method {:test} T() {}")
         val project = write(directory.resolve(DAFNY_PROJECT_FILE_NAME), "includes = [\"Main.dfy\"]\n")
@@ -98,11 +91,15 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
                 filePath = targetPath.toString()
                 operation = DafnyOperation.TEST
                 dafnyOptions = "--no-verify --target java"
-                testMethod = "A.Inner.T'?"
+                testMethod = " A.Inner.T'?a_b+b*(c)[d]{e}|f^g\$h\\i "
             }
 
             config.checkConfiguration()
-            val command = config.commandLine()
+            val spec = config.runSpec()
+            config.operation = DafnyOperation.RUN
+            config.dafnyOptions = ""
+            config.testMethod = ""
+            val command = spec.commandLine()
 
             assertEquals(testDafny.toString(), command.exePath)
             assertEquals(
@@ -112,7 +109,7 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
                     "--target",
                     "java",
                     "--methods-to-test",
-                    "^A\\.Inner\\.T'\\?\$",
+                    "^A\\.Inner\\.T'\\?a_b\\+b\\*\\(c\\)\\[d\\]\\{e\\}\\|f\\^g\\\$h\\\\i\$",
                     "--use-basename-for-filename=false",
                     targetPath.toString(),
                 ),
@@ -134,21 +131,14 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
         config.checkConfiguration()
         assertEquals(DafnyOperation.TEST, config.operation)
         assertEquals("", config.testMethod)
-        config.setGeneratedName()
-        assertEquals("Test Main", config.name)
-        assertEquals(
-            listOf("test", "--use-basename-for-filename=false", source.toString()),
-            config.commandLine().parametersList.list,
-        )
-
-        config.testMethod = "   "
-        config.setGeneratedName()
-        assertEquals("Test Main", config.name)
-        assertEquals(
-            listOf("test", "--use-basename-for-filename=false", source.toString()),
-            config.commandLine().parametersList.list,
-        )
-        assertEquals(directory, config.commandLine().workingDirectory)
+        for (method in listOf("", "   ")) {
+            config.testMethod = method
+            config.setGeneratedName()
+            assertEquals("Test Main", config.name)
+            val command = config.runSpec().commandLine()
+            assertEquals(listOf("test", "--use-basename-for-filename=false", source.toString()), command.parametersList.list)
+            assertEquals(directory, command.workingDirectory)
+        }
     }
 
     fun testSuggestedNamesForTestOperation() {
@@ -210,7 +200,7 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
         })
 
         assertThrows(RuntimeConfigurationError::class.java) { config.checkConfiguration() }
-        assertThrows(ExecutionException::class.java) { config.commandLine() }
+        assertThrows(ExecutionException::class.java) { config.runSpec() }
     }
 
     fun testInvalidTargetsAreRejectedBeforeRunning() {
@@ -237,7 +227,7 @@ class DafnyRunConfigurationTest : DafnyRunTestCase() {
                 operation = DafnyOperation.VERIFY
             }
             assertThrows(invalidPath, RuntimeConfigurationError::class.java) { config.checkConfiguration() }
-            assertThrows(invalidPath, ExecutionException::class.java) { config.commandLine() }
+            assertThrows(invalidPath, ExecutionException::class.java) { config.runSpec() }
         }
     }
 }
