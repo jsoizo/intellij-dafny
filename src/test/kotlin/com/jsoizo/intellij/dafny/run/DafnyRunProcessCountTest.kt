@@ -33,7 +33,7 @@ class DafnyRunProcessCountTest : DafnyRunTestCase() {
         )
         for (configuration in projectConfigurations) {
             configuration.checkConfiguration()
-            configuration.commandLine()
+            configuration.runSpec().commandLine()
             for ((operation, producer) in projectProducers) {
                 assertEquals(
                     operation == configuration.operation,
@@ -44,7 +44,7 @@ class DafnyRunProcessCountTest : DafnyRunTestCase() {
         val sourceProducer = DafnyRunConfigurationProducer()
         for (configuration in sourceConfigurations) {
             configuration.checkConfiguration()
-            configuration.commandLine()
+            configuration.runSpec().commandLine()
             assertTrue(sourceProducer.isConfigurationFromContext(configuration, sourceContext))
         }
 

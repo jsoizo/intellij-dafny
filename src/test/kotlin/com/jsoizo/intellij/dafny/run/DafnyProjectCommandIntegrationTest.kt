@@ -44,7 +44,7 @@ class DafnyProjectCommandIntegrationTest : DafnyRunTestCase() {
 
         val config = verifyConfiguration(directory)
         config.checkConfiguration()
-        val output = ExecUtil.execAndGetOutput(config.commandLine(), 120_000)
+        val output = ExecUtil.execAndGetOutput(config.runSpec().commandLine(), 120_000)
         val text = output.stdout + output.stderr
 
         assertEquals(text, 0, output.exitCode)

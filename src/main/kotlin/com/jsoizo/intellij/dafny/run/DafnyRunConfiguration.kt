@@ -29,34 +29,9 @@ import com.intellij.util.execution.ParametersListUtil
 import com.jsoizo.intellij.dafny.DafnyFileType
 import com.jsoizo.intellij.dafny.lsp.DafnySettings
 import com.jsoizo.intellij.dafny.lsp.findDafny
+import kotlinx.collections.immutable.toPersistentList
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
-
-internal enum class DafnyOperation(val id: String, val label: String) {
-    VERIFY("verify", "Verify"),
-    BUILD("build", "Build"),
-    RUN("run", "Run"),
-    TEST("test", "Test");
-
-    override fun toString(): String = label
-
-    companion object {
-        fun fromId(id: String?): DafnyOperation? = entries.firstOrNull { it.id == id }
-    }
-}
-
-private val REGEX_METACHARACTERS = setOf(
-    '\\', '.', '^', '$', '|', '?', '*', '+', '(', ')', '[', ']', '{', '}',
-)
-
-internal fun dafnyTestMethodPattern(qualifiedName: String): String = buildString {
-    append('^')
-    for (c in qualifiedName) {
-        if (c in REGEX_METACHARACTERS) append('\\')
-        append(c)
-    }
-    append('$')
-}
 
 internal const val DAFNY_PROJECT_FILE_NAME = "dfyconfig.toml"
 
@@ -112,8 +87,8 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
             return "${selected.label} $directory"
         }
         val stem = FileUtilRt.getNameWithoutExtension(name)
-        val method = testMethod.trim()
-        if (selected == DafnyOperation.TEST && method.isNotEmpty()) return "${selected.label} $method"
+        val action = selected.action(testMethod)
+        if (action is RunAction.TestMethod) return "${selected.label} ${action.name}"
         return if (selected == DafnyOperation.RUN) stem else "${selected.label} $stem"
     }
 
@@ -125,12 +100,12 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
     }
 
     override fun getState(executor: Executor, environment: ExecutionEnvironment): CommandLineState {
-        val command = commandLine()
-        val workingDirectory = requireNotNull(command.workingDirectory)
-        val matchTestFailures = resolvedOperation() == DafnyOperation.TEST
+        val spec = runSpec()
+        val command = spec.commandLine()
+        val matchTestFailures = spec.action.operation == DafnyOperation.TEST
         return object : CommandLineState(environment) {
             init {
-                addConsoleFilters(DafnyConsoleFilter(project, workingDirectory, matchTestFailures = matchTestFailures))
+                addConsoleFilters(DafnyConsoleFilter(project, spec.target.parent, matchTestFailures = matchTestFailures))
             }
 
             override fun startProcess() = ProcessHandlerFactory.getInstance().createColoredProcessHandler(command)
@@ -138,23 +113,15 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
         }
     }
 
-    internal fun commandLine(): GeneralCommandLine {
+    internal fun runSpec(): RunSpec {
         val selected = resolvedOperation() ?: throw ExecutionException(unknownOperationMessage())
         val target = targetPath() ?: throw ExecutionException(INVALID_TARGET)
         val configuredPath = DafnySettings.getInstance(project).state.executablePath
         val executable = findDafny(configuredPath) ?: throw ExecutionException(
             "Dafny was not found on PATH. Install Dafny 4, or set its path in Settings | Languages & Frameworks | Dafny."
         )
-        val command = GeneralCommandLine(executable.toString(), selected.id)
-            .withParameters(ParametersListUtil.parse(dafnyOptions))
-        if (selected == DafnyOperation.TEST) {
-            testMethod.trim().takeIf(String::isNotEmpty)?.let {
-                command.withParameters("--methods-to-test", dafnyTestMethodPattern(it))
-            }
-        }
-        return command
-            .withParameters("--use-basename-for-filename=false", target.toString())
-            .withWorkingDirectory(target.parent)
+        val options = ParametersListUtil.parse(dafnyOptions).toPersistentList()
+        return RunSpec(executable, target, selected.action(testMethod), options)
     }
 
     private fun targetPath(): Path? {
@@ -175,6 +142,9 @@ internal class DafnyRunConfiguration(project: Project, factory: DafnyRunConfigur
         return if (raw.isNullOrBlank()) DafnyOperation.RUN else DafnyOperation.fromId(raw)
     }
 }
+
+internal fun RunSpec.commandLine(): GeneralCommandLine =
+    GeneralCommandLine(executable.toString()).withParameters(arguments()).withWorkingDirectory(target.parent)
 
 private fun VirtualFile.isDafnyTargetFile(): Boolean =
     isDafnyProjectFile() || (isValid && isInLocalFileSystem && !isDirectory && fileType == DafnyFileType)
