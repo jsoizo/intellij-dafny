@@ -18,6 +18,8 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.jsoizo.intellij.dafny.domain.CounterExampleTrace
+import com.jsoizo.intellij.dafny.domain.DafnyCounterExample
 import com.jsoizo.intellij.dafny.domain.DocumentUri
 import com.jsoizo.intellij.dafny.domain.SourcePosition
 import kotlinx.collections.immutable.PersistentList
@@ -26,27 +28,6 @@ import kotlinx.collections.immutable.toPersistentList
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
-
-internal class DafnyCounterExample private constructor(val position: SourcePosition, val assumption: String) {
-    companion object {
-        fun create(line: Int, character: Int, assumption: String): DafnyCounterExample? {
-            if (line < 0 || character < 0 || assumption.isBlank()) return null
-            return DafnyCounterExample(SourcePosition(line, character), assumption)
-        }
-    }
-}
-
-internal class CounterExampleTrace private constructor(val items: PersistentList<DafnyCounterExample>) {
-    companion object {
-        fun forDocument(document: Document, items: PersistentList<DafnyCounterExample>): CounterExampleTrace? {
-            val valid = items.removeAll { item ->
-                val (line, character) = item.position
-                line >= document.lineCount || character > document.getLineEndOffset(line) - document.getLineStartOffset(line)
-            }
-            return if (valid.isEmpty()) null else CounterExampleTrace(valid)
-        }
-    }
-}
 
 internal data class DafnyCounterExampleParams(
     val textDocument: TextDocumentIdentifier,
@@ -107,7 +88,7 @@ internal class DafnyCounterExampleTraceService(private val project: Project) : D
             }
 
             override fun fileClosed(source: FileEditorManager, file: VirtualFile) {
-                if (states[file] is Loading && !source.isFileOpen(file)) hide(file)
+                if (states[file] is Pending && !source.isFileOpen(file)) hide(file)
             }
         })
     }
@@ -116,15 +97,20 @@ internal class DafnyCounterExampleTraceService(private val project: Project) : D
     fun show(file: VirtualFile, request: (DocumentUri) -> CompletableFuture<List<DafnyCounterExample>>) {
         if (file in states) return
         val document = FileDocumentManager.getInstance().getCachedDocument(file) ?: return
-        val uri = documents.uri(file)
-        val stamp = document.modificationStamp
+        val starting = Starting(documents.uri(file), document.modificationStamp)
+        states = states.put(file, starting)
         val future = try {
-            request(uri)
+            request(starting.uri)
         } catch (error: RuntimeException) {
+            if (states[file] === starting) states = states.remove(file)
             if (error is CancellationException) throw error
             return
         }
-        val loading = Loading(uri, stamp, future)
+        if (states[file] !== starting) {
+            future.cancel(false)
+            return
+        }
+        val loading = Loading(starting, future)
         states = states.put(file, loading)
         future.whenComplete { items, _ ->
             val snapshot = items.orEmpty().toPersistentList()
@@ -140,6 +126,7 @@ internal class DafnyCounterExampleTraceService(private val project: Project) : D
         val state = states[file] ?: return
         states = states.remove(file)
         when (state) {
+            is Starting -> Unit
             is Loading -> state.future.cancel(false)
             is Visible -> renderer.clear(file)
         }
@@ -156,27 +143,28 @@ internal class DafnyCounterExampleTraceService(private val project: Project) : D
         if (states[file] !== loading) return
         val trace = FileDocumentManager.getInstance().getCachedDocument(file)
             ?.takeIf { it.modificationStamp == loading.stamp }
-            ?.let { CounterExampleTrace.forDocument(it, items) }
+            ?.let { document -> CounterExampleTrace.from(items.removeAll { it.position !in document }) }
         if (trace == null) return hide(file)
-        states = states.put(file, Visible(loading.uri, loading.stamp, trace))
+        states = states.put(file, Visible(loading, trace))
         renderer.draw(file, trace)
     }
 
     override fun dispose() = clear()
 
-    private sealed interface TraceState {
-        val uri: DocumentUri
-    }
+    private sealed class TraceState(val uri: DocumentUri, val stamp: Long)
 
-    private class Loading(
-        override val uri: DocumentUri,
-        val stamp: Long,
-        val future: CompletableFuture<List<DafnyCounterExample>>,
-    ) : TraceState
+    private sealed class Pending(uri: DocumentUri, stamp: Long) : TraceState(uri, stamp)
 
-    private class Visible(override val uri: DocumentUri, val stamp: Long, val trace: CounterExampleTrace) : TraceState
+    private class Starting(uri: DocumentUri, stamp: Long) : Pending(uri, stamp)
+
+    private class Loading(start: Starting, val future: CompletableFuture<*>) : Pending(start.uri, start.stamp)
+
+    private class Visible(loading: Loading, val trace: CounterExampleTrace) : TraceState(loading.uri, loading.stamp)
 
     companion object {
         fun getInstance(project: Project): DafnyCounterExampleTraceService = project.service()
     }
 }
+
+private operator fun Document.contains(position: SourcePosition): Boolean =
+    position.line < lineCount && position.character <= getLineEndOffset(position.line) - getLineStartOffset(position.line)

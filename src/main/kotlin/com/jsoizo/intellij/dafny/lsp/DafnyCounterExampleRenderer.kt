@@ -8,6 +8,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.TextEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+import com.jsoizo.intellij.dafny.domain.CounterExampleTrace
 import java.awt.Graphics
 import java.awt.Rectangle
 
