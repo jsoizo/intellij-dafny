@@ -10,7 +10,8 @@ This is an unofficial plugin.
 
 ## Installation
 
-1. In **Settings | Plugins | Marketplace**, search for **Dafny** and install the plugin.
+1. Install the plugin from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/37473-dafny),
+   or search for **Dafny** in **Settings | Plugins | Marketplace**.
 2. Install [Dafny 4](https://dafny.org/latest/Installation) and put `dafny` on your `PATH`.
 3. Open a `.dfy` file. Dafny verifies it when you save it by default.
 

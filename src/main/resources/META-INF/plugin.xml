@@ -4,7 +4,7 @@
     <vendor url="https://github.com/jsoizo">jsoizo</vendor>
     <description><![CDATA[
     <p>Edit, verify, and run <a href="https://dafny.org/">Dafny</a> code in JetBrains IDEs.
-    Unofficial plugin. Tested with IntelliJ IDEA 2026.1.4.</p>
+    Unofficial plugin.</p>
     <ul>
       <li>Syntax highlighting, comments, and brace matching for <code>.dfy</code> files</li>
       <li>Verification errors, method status, and inline counterexamples</li>
