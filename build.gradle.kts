@@ -17,7 +17,7 @@ plugins {
 }
 
 group = "com.jsoizo"
-version = "0.1.0"
+version = "0.2.0"
 
 // Optional: CI and other machines may have no local IDE, so the tasks that use it exist only when it does.
 val localIde = file(providers.gradleProperty("localIdePath").getOrElse("/Applications/IntelliJ IDEA.app"))
