@@ -1,105 +1,75 @@
 # Dafny plugin for the IntelliJ Platform
 
-This plugin adds editor support for [Dafny](https://dafny.org/) source files (`.dfy`).
-It highlights and edits Dafny code on its own, and connects to the Dafny language server for errors, verification, and navigation.
+Edit, verify, and run [Dafny](https://dafny.org/) code in IntelliJ-based IDEs.
+This is an unofficial plugin.
 
-## Features
-
-- Syntax highlighting for keywords, constants such as `true` and `null`, numbers, strings, characters, comments,
-  and attributes.
-  Specification keywords such as `requires` and `ensures` use the keyword color by default.
-  A nested block comment is colored as one comment, and a verbatim string (`@"..."`) can span several lines.
-- Names after `method`, `function`, `lemma`, `predicate`, and similar keywords use the IDE's function declaration color.
-- Built-in types, operators, names after `class`, `datatype`, and similar keywords, types after `extends`,
-  and names followed by `(` have their own color settings.
-  Most color schemes show them as plain text. Darcula colors built-in types and types after `extends`.
-  To change these colors, open **Settings | Editor | Color Scheme | Dafny**.
-- **Comment with Line Comment** (`//`) and **Comment with Block Comment** (`/* */`).
-- Brace matching and automatic closing for `()`, `[]`, `{}`, and attributes such as `{:axiom}`.
-- Spellchecking in comments only. Strings, keywords, and identifiers are not checked.
-
-### Running Dafny programs
-
-Open a `.dfy` file with a `Main` method and choose **Run** from the editor context menu or choose **Current File** in the Run toolbar.
-The plugin runs `dafny run` from the directory containing the file and shows the output in the Run tool window.
-Dafny verifies the program before running it. Install the toolchain for your target, such as the .NET SDK for the default C# target.
-To change the target, open **Run | Edit Configurations** and enter an option such as `--target js` in **Dafny options**.
-
-To verify, build, run, or test a Dafny project, open or select `dfyconfig.toml` and choose **Verify**, **Build**, **Run**, or **Test** from its context menu.
-Each command runs `dafny verify`, `dafny build`, `dafny run`, or `dafny test` from the directory containing `dfyconfig.toml`, with the absolute path to that file as the target.
-Dafny reads `includes`, `excludes`, and `[options]` from `dfyconfig.toml`.
-You can also add a Dafny run configuration in **Run | Edit Configurations**, select its operation, and enter a `.dfy` file or a file named exactly `dfyconfig.toml` in **Dafny file**.
-The `.dfy` editor context menu creates a **Run** configuration for that file, and also a **Test** configuration when the file contains tests.
-
-In the Run tool window, click a diagnostic location such as `src/Related.dfy(3,0)` to open the source at that position.
-Errors, warnings, info messages, and related locations can link to existing local files.
-Test runs also link failing expectation locations and the halted test location.
-Relative paths resolve from the command's working directory.
-The plugin passes `--use-basename-for-filename=false` so Dafny includes the path needed to resolve files in subdirectories.
-
-### Running Dafny tests
-
-Mark a method with `{:test}` and click the run icon in the gutter next to its name to run that method.
-The icon appears on top-level and module test methods in a `.dfy` file. Methods in classes are not included.
-To run all tests in a `.dfy` file, use its generated **Test** configuration from the editor context menu or the Run toolbar.
-To run all tests in a project, open or select `dfyconfig.toml` and choose **Test** from its context menu.
-You can also add a Dafny run configuration, select the **Test** operation, and enter a qualified method name in **Test method**; leave it empty to run all tests.
-Dafny compiles and runs tests with its default target; enter an option such as `--target java` in **Dafny options** to pick another target, or add `--no-verify` to skip verification.
-
-A gutter run targets the containing `.dfy` file, not the `dfyconfig.toml` project.
-Tests in other files of the project and project options are not included in that run.
-To run one method with the project configuration, set **Test method** on a run configuration whose Dafny file is `dfyconfig.toml`.
-
-### Language server
-
-When you open a `.dfy` file, the plugin starts the Dafny language server (`dafny server`) and shows what it reports:
-
-- Syntax, type, and verification errors in the editor.
-  By default, Dafny verifies a file when you save it, not when you open or edit it.
-- An icon in the gutter next to each method name shows its verification state: not verified since the last change,
-  waiting, verifying, failed, or verified.
-- To verify one method without saving, click its gutter icon, or right-click in the method and choose
-  **Verify Dafny Method at Caret**. **Cancel Dafny Verification** in the same menu stops it.
-  Both menu items act on the nearest method whose name is at or above the caret.
-  Dafny does not verify a method again until you change the file.
-- After a verification failure, right-click and choose **Show Dafny Counterexample** to request and display Dafny's
-  assumptions as end-of-line inlays. Choose **Hide Dafny Counterexample** to remove them.
-  Editing the source or stopping the language server clears the displayed trace; an empty response shows nothing.
-- Ghost code, which Dafny uses only for verification and does not compile, is shown in italics
-  and keeps its syntax colors. To change its style, open **Settings | Editor | Color Scheme | Dafny**.
-- Quick documentation on hover, **Go to Declaration**, **Find Usages**, code completion, the **Structure** view,
-  **Rename**, **Reformat Code**, parameter info, and quick fixes.
-- Edits to `dfyconfig.toml` reach the server before you save them.
-  Completion and formatting in `dfyconfig.toml` stay with the IDE.
-
-The plugin needs Dafny 4. It uses the first `dafny` it finds on `PATH`.
-To use another Dafny, set its path in **Settings | Languages & Frameworks | Dafny**.
-The same page sets when Dafny verifies (on save, on change, or never), the number of cores, the verification time limit,
-whether to highlight ghost code, and extra arguments for `dafny server`.
-These settings belong to the project and are not shared through version control.
-To share options with your team, put them in `dfyconfig.toml`.
-
-If Dafny is missing, is not version 4, or cannot run, or if the server stops unexpectedly, a banner at the top of the editor
-says so. The banner can look for Dafny again or restart the server, and it links to the settings.
-The language services widget in the status bar can also restart the server and open the settings.
-
-## Compatibility
-
-The plugin requires IntelliJ IDEA 2026.1.4 or later.
-It is tested only in IntelliJ IDEA.
-It depends only on the IntelliJ Platform, so other IntelliJ-based IDEs should also work if their build is 261.26222 or later (see **Help | About**).
-The language server features use the IntelliJ Platform's built-in LSP support.
-In an IDE without it, highlighting and editing still work, but the plugin does not start the server.
+- Syntax highlighting and editing for `.dfy` files
+- Verification errors, method status, and inline counterexamples
+- Run files and test methods; verify, build, run, or test `dfyconfig.toml` projects
+- Completion, navigation, rename, formatting, and quick fixes
 
 ## Installation
 
-To install a build from this repository, use **Install Plugin from Disk**.
+1. Install the plugin from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/37473-dafny),
+   or search for **Dafny** in **Settings | Plugins | Marketplace**.
+2. Install [Dafny 4](https://dafny.org/latest/Installation) and put `dafny` on your `PATH`.
+3. Open a `.dfy` file. By default, Dafny verifies on save.
 
-1. Clone this repository, and then run `./gradlew buildPlugin` with JDK 21.
-   The ZIP is `build/distributions/intellij-dafny-<version>.zip`.
-2. In the IDE, open **Settings | Plugins**.
-3. Click the gear icon, and then click **Install Plugin from Disk**.
-4. Select the ZIP file.
+To use a different executable, set its path in **Settings | Languages & Frameworks | Dafny**.
+Running programs also requires a toolchain for the target, such as the .NET SDK for the default C# target.
+
+## Compatibility
+
+The plugin requires IntelliJ IDEA 2026.1.4 or later and is tested only in IntelliJ IDEA.
+Other IntelliJ-based IDEs on the same platform build (261.26222 or later) may also work.
+Language server features require the IntelliJ Platform's built-in LSP support.
+Without it, highlighting and editing still work, but the server does not start.
+
+## Verification and editing
+
+The Dafny language server reports syntax, type, and verification errors in the editor.
+A gutter icon shows each method's verification state. Click it or choose **Verify Dafny Method at Caret**
+from the context menu to verify a method without saving. **Cancel Dafny Verification** stops it.
+These actions target the nearest method whose name is at or above the caret; Dafny does not verify it again until the file changes.
+
+After a verification failure, choose **Show Dafny Counterexample** to show assumptions as end-of-line inlays.
+Choose **Hide Dafny Counterexample** to remove them. Editing the source or stopping the server clears the counterexample;
+an empty response shows nothing.
+
+The server also supplies quick documentation, **Go to Declaration**, **Find Usages**, completion, **Structure**,
+**Rename**, **Reformat Code**, parameter info, and quick fixes. Edits to `dfyconfig.toml` reach the server before saving;
+the IDE still handles completion and formatting in that file.
+
+The editor supports syntax highlighting, comment actions, brace matching and closing, and spellchecking in comments.
+Ghost code appears in italics. Change its style and syntax colors in **Settings | Editor | Color Scheme | Dafny**.
+Most color schemes show some Dafny-specific elements as plain text.
+
+In **Settings | Languages & Frameworks | Dafny**, you can change the verification trigger, core count, time limit,
+ghost-code highlighting, and server arguments. These project settings are not shared through version control;
+use `dfyconfig.toml` to share options.
+
+If Dafny cannot start or the server stops, use the editor banner to find Dafny again, restart the server, or open settings.
+The language services widget in the status bar can also restart the server and open settings.
+
+## Run and test
+
+To run a file with a `Main` method, choose **Run** from the editor context menu or **Current File** in the Run toolbar.
+The plugin runs `dafny run` from the file's directory. Dafny verifies the program before running it.
+To change the target, enter an option such as `--target js` in **Dafny options** under **Run | Edit Configurations**.
+
+To verify, build, run, or test a project, select `dfyconfig.toml` and choose the operation from its context menu.
+The command runs from the configuration file's directory, with its absolute path as the target.
+Dafny reads `includes`, `excludes`, and `[options]` from that file.
+You can also create a Dafny run configuration for a `.dfy` file or `dfyconfig.toml` under **Run | Edit Configurations**.
+
+Mark a method with `{:test}` and click its gutter run icon to test it. The icon appears for top-level and module
+methods, not methods in classes. To test a file or project, choose **Test** from the `.dfy` or `dfyconfig.toml` context menu.
+To select a test in a run configuration, enter its qualified name in **Test method**; leave it empty to run all tests.
+Use **Dafny options** to change the target or add `--no-verify` to skip verification.
+
+A gutter test runs against the containing `.dfy` file, without the project options or tests in other files.
+To use the project configuration for one test, set **Test method** in a run configuration targeting `dfyconfig.toml`.
+Diagnostic and test failure locations in the Run tool window link to existing local files.
 
 ## Issues
 
@@ -123,10 +93,12 @@ Set `DAFNY_EXECUTABLE` to override the executable used by the test fixtures.
 ./gradlew runIdeLocal     # sandbox of the local IDE (only if Gradle finds one)
 ```
 
+To install a local build, select the ZIP in `build/distributions/` using
+**Settings | Plugins | Install Plugin from Disk**.
+
 To check the highlighting by eye, open `src/test/testData/lexer/Sample.dfy` in the sandbox IDE.
 
-The sandbox IDE cannot reload this plugin, and a second `runIde` hands its work to the sandbox IDE that is already running.
-Close the sandbox IDE before you run `runIde` again.
+Close the running sandbox IDE before starting `runIde` again; it cannot reload this plugin.
 
 `runIdeLocal` exists only when Gradle finds a local IntelliJ IDEA installation.
 Without one, `verifyPlugin` checks only against 2026.1.4.
@@ -143,8 +115,7 @@ After each edit, the editor re-lexes the file from at least two tokens before th
 So a token's type can depend only on the lexer state and on the next two tokens.
 `DafnyIncrementalHighlightingTest` edits code one character at a time and checks that the editor's tokens match a full lex.
 
-The parser is flat. Every token sits directly under the file.
-The parser exists so that comments become PSI comments, which the spellchecker needs.
+The parser is flat (every token sits directly under the file) and exists so that comments become PSI comments for the spellchecker.
 
 ### Dependency versions
 

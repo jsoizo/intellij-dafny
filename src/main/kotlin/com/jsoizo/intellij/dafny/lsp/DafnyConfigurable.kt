@@ -56,7 +56,7 @@ internal class DafnyConfigurable(private val project: Project) : BoundConfigurab
             row {
                 checkBox("Highlight ghost code")
                     .bindSelected({ settings.state.ghostHighlighting }, { value -> settings.update { it.copy(ghostHighlighting = value) } })
-                    .comment("Marks statements that exist only for verification. Adds <code>--notify-ghostness</code> to the server command line.")
+                    .comment("Marks verification-only code. Passes <code>--notify-ghostness</code>.")
             }
             row("Extra arguments:") {
                 expandableTextField()
