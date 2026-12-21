@@ -161,9 +161,9 @@ private class DafnyRunEditor(project: Project) : SettingsEditor<DafnyRunConfigur
     private val form = panel {
         row("Operation:") { cell(operation).align(AlignX.FILL) }
         row("Dafny file:") { cell(source).align(AlignX.FILL) }
-        row("Dafny options:") { cell(arguments).align(AlignX.FILL).comment("For example, --target js") }
+        row("Dafny options:") { cell(arguments).align(AlignX.FILL).comment("For example, --target js.") }
         row("Test method:") {
-            cell(testMethod).align(AlignX.FILL).comment("Optional qualified method name. Leave empty to run all tests")
+            cell(testMethod).align(AlignX.FILL).comment("Optional qualified method name. Leave empty to run all tests.")
         }
     }
 

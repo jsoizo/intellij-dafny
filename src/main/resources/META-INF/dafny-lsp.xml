@@ -13,25 +13,25 @@
         <action id="Dafny.VerifyMethodAtCaret"
                 class="com.jsoizo.intellij.dafny.lsp.DafnyVerifyMethodAction"
                 text="Verify Dafny Method at Caret"
-                description="Ask the Dafny language server to verify the method that starts at or above the caret">
+                description="Verify the method at or above the caret">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
         <action id="Dafny.CancelVerification"
                 class="com.jsoizo.intellij.dafny.lsp.DafnyCancelVerificationAction"
                 text="Cancel Dafny Verification"
-                description="Ask the Dafny language server to stop verifying the method that starts at or above the caret">
+                description="Stop verifying the method at or above the caret">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
         <action id="Dafny.ShowCounterExampleTrace"
                 class="com.jsoizo.intellij.dafny.lsp.DafnyShowCounterExampleTraceAction"
                 text="Show Dafny Counterexample"
-                description="Show the verification trace beside Dafny source lines">
+                description="Show the counterexample beside Dafny source lines">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
         <action id="Dafny.HideCounterExampleTrace"
                 class="com.jsoizo.intellij.dafny.lsp.DafnyHideCounterExampleTraceAction"
                 text="Hide Dafny Counterexample"
-                description="Hide the verification trace beside Dafny source lines">
+                description="Hide the counterexample beside Dafny source lines">
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
     </actions>

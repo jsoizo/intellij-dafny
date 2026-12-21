@@ -13,7 +13,7 @@ This is an unofficial plugin.
 1. Install the plugin from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/37473-dafny),
    or search for **Dafny** in **Settings | Plugins | Marketplace**.
 2. Install [Dafny 4](https://dafny.org/latest/Installation) and put `dafny` on your `PATH`.
-3. Open a `.dfy` file. Dafny verifies it when you save it by default.
+3. Open a `.dfy` file. By default, Dafny verifies on save.
 
 To use a different executable, set its path in **Settings | Languages & Frameworks | Dafny**.
 Running programs also requires a toolchain for the target, such as the .NET SDK for the default C# target.
@@ -21,7 +21,7 @@ Running programs also requires a toolchain for the target, such as the .NET SDK 
 ## Compatibility
 
 The plugin requires IntelliJ IDEA 2026.1.4 or later and is tested only in IntelliJ IDEA.
-Other IntelliJ-based IDEs with build 261.26222 or later may also work.
+Other IntelliJ-based IDEs on the same platform build (261.26222 or later) may also work.
 Language server features require the IntelliJ Platform's built-in LSP support.
 Without it, highlighting and editing still work, but the server does not start.
 
@@ -33,12 +33,12 @@ from the context menu to verify a method without saving. **Cancel Dafny Verifica
 These actions target the nearest method whose name is at or above the caret; Dafny does not verify it again until the file changes.
 
 After a verification failure, choose **Show Dafny Counterexample** to show assumptions as end-of-line inlays.
-Choose **Hide Dafny Counterexample** to remove them. Editing the source or stopping the server clears the trace;
+Choose **Hide Dafny Counterexample** to remove them. Editing the source or stopping the server clears the counterexample;
 an empty response shows nothing.
 
 The server also supplies quick documentation, **Go to Declaration**, **Find Usages**, completion, **Structure**,
 **Rename**, **Reformat Code**, parameter info, and quick fixes. Edits to `dfyconfig.toml` reach the server before saving;
-completion and formatting in that file remain with the IDE.
+the IDE still handles completion and formatting in that file.
 
 The editor supports syntax highlighting, comment actions, brace matching and closing, and spellchecking in comments.
 Ghost code appears in italics. Change its style and syntax colors in **Settings | Editor | Color Scheme | Dafny**.
@@ -98,8 +98,7 @@ To install a local build, select the ZIP in `build/distributions/` using
 
 To check the highlighting by eye, open `src/test/testData/lexer/Sample.dfy` in the sandbox IDE.
 
-The sandbox IDE cannot reload this plugin, and a second `runIde` hands its work to the sandbox IDE that is already running.
-Close the sandbox IDE before you run `runIde` again.
+Close the running sandbox IDE before starting `runIde` again; it cannot reload this plugin.
 
 `runIdeLocal` exists only when Gradle finds a local IntelliJ IDEA installation.
 Without one, `verifyPlugin` checks only against 2026.1.4.
@@ -116,8 +115,7 @@ After each edit, the editor re-lexes the file from at least two tokens before th
 So a token's type can depend only on the lexer state and on the next two tokens.
 `DafnyIncrementalHighlightingTest` edits code one character at a time and checks that the editor's tokens match a full lex.
 
-The parser is flat. Every token sits directly under the file.
-The parser exists so that comments become PSI comments, which the spellchecker needs.
+The parser is flat (every token sits directly under the file) and exists so that comments become PSI comments for the spellchecker.
 
 ### Dependency versions
 

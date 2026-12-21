@@ -41,7 +41,7 @@ internal class DafnyLspClientDescriptor(project: Project) : ProjectWideLspClient
         val executable = when (val toolchain = DafnyToolchainService.getInstance(project).resolve()) {
             is DafnyToolchain.Ready -> toolchain.executable
             is DafnyToolchain.Problem -> throw ExecutionException(
-                "${toolchain.describe()}. Install Dafny 4, or set the path to the Dafny executable " +
+                "${toolchain.describe()}. Install Dafny 4, or set its path " +
                     "in Settings | Languages & Frameworks | Dafny."
             )
         }

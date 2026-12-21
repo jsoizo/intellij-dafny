@@ -22,10 +22,10 @@
     <change-notes><![CDATA[
     <p>Changes in 0.2.0:</p>
     <ul>
-      <li>Verify, build, run, or test Dafny projects from <code>dfyconfig.toml</code>.</li>
+      <li>Verify, build, run, or test Dafny projects from <code>dfyconfig.toml</code></li>
       <li>Run <code>{:test}</code> Dafny tests from the editor gutter or a <b>Test</b> run configuration,
-        with clickable failure locations in the Run tool window.</li>
-      <li>Show counterexample assumptions inline after a verification failure.</li>
+        with clickable failure locations in the Run tool window</li>
+      <li>Show counterexample assumptions inline after a verification failure</li>
     </ul>
     ]]></change-notes>
     <depends>com.intellij.modules.platform</depends>
